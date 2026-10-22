@@ -9,9 +9,10 @@
  * 3. GENERADOR DE PDF EN MEMORIA (JSPDF + AUTOTABLE)
  * 4. ENVÍO DEL FORMULARIO Y CONSUMO DE API APPS SCRIPT
  * 5. VALIDACIÓN EN TIEMPO REAL Y CONTROL DE BADGES POR SECCIÓN
- * 6. BASE DE DATOS GEOGRÁFICA Y CASCADA DE DOMICILIO
- * 7. SECCIÓN PREDIO, TENENCIA Y MÁSCARAS ESTRICTAS (PARTIDAS Y RENSPA)
- * 8. RESTRICCIONES Y VALIDACIONES SEMÁNTICAS GLOBALES
+ * 6. LÓGICA DE CÓDIGO ICAA (6 DÍGITOS)
+ * 7. BASE DE DATOS GEOGRÁFICA Y CASCADA DE DOMICILIO
+ * 8. SECCIÓN PREDIO, TENENCIA Y MÁSCARAS ESTRICTAS (PARTIDAS Y RENSPA)
+ * 9. RESTRICCIONES Y VALIDACIONES SEMÁNTICAS GLOBALES
  */
 
 // URL DEL APPS SCRIPT PUBLICADO (WEB APP)
@@ -700,7 +701,7 @@ function generarPdfEnMemoria(data, numComprobante, fechaHoraStr) {
   });
 
   // TABLA 2: DOMICILIO
-  const locDetalle = `${data.domicilio_municipio || "-"}, Depto: ${data.domicilio_depto || "-"}`;
+  const locDetalle = `Municipio: ${data.domicilio_municipio || "-"}, Depto: ${data.domicilio_depto || "-"}`;
 
   doc.autoTable({
     startY: doc.lastAutoTable.finalY + 4,
@@ -780,100 +781,173 @@ function generarPdfEnMemoria(data, numComprobante, fechaHoraStr) {
 }
 
 // ==============================================================================
-// GENERADOR DE COMPROBANTE ULTRA RESUMEN (DESCARGA DEL PRODUCTOR)
+// HELPER PARA CARGA ASÍNCRONA DE IMÁGENES EN JSPDF
 // ==============================================================================
-function generarComprobanteResumen(data, numComprobante, fechaHoraStr) {
+function cargarImagen(url) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = "Anonymous";
+    img.onload = () => resolve(img);
+    img.onerror = () => {
+      console.warn("No se pudo cargar la imagen en: " + url);
+      resolve(null);
+    };
+    img.src = url;
+  });
+}
+
+// ==============================================================================
+// GENERADOR DE COMPROBANTE OFICIAL (ESTILO INSTITUCIONAL DEA)
+// ==============================================================================
+async function generarComprobanteResumen(data, numComprobante, fechaHoraStr) {
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF({
     orientation: "portrait",
     unit: "mm",
-    format: "a5" // Tamaño A5: compacto, ideal para constancia
+    format: "a5" // Formato A5: 148 mm de ancho x 210 mm de alto
   });
 
-  const azulOscuro = [11, 44, 91];
-  const grisTexto = [70, 70, 70];
+  // 1. Carga del logo oficial
+  let logoImg = null;
+  try {
+    logoImg = await cargarImagen("assets/gobiernoDeCtesLOGO.png");
+  } catch (e) {
+    console.warn("Error cargando logo:", e);
+  }
 
-  // 1. Encabezado institucional
+  // 2. Encabezado institucional estilo DEA
+  if (logoImg) {
+    // Proporción aproximada para que no se deforme (ancho 48mm x alto 14mm)
+    doc.addImage(logoImg, "PNG", 12, 10, 48, 14);
+  }
+
+  // Textos complementarios de cabecera a la derecha del logo
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(11);
-  doc.setTextColor(...azulOscuro);
-  doc.text("GOBIERNO DE LA PROVINCIA DE CORRIENTES", 74, 18, { align: "center" });
-
-  doc.setFontSize(9);
+  doc.setFontSize(8.5);
+  doc.setTextColor(30, 41, 59); // #1e293b
+  doc.text("MINISTERIO DE PRODUCCIÓN", 136, 15, { align: "right" });
   doc.setFont("helvetica", "normal");
-  doc.setTextColor(100, 100, 100);
-  doc.text("Ministerio de Producción — Dirección de Economía Agraria", 74, 23, { align: "center" });
-  doc.text("CERTIFICACIÓN DE DECLARACIÓN JURADA ARROCERA", 74, 28, { align: "center" });
+  doc.setFontSize(7.5);
+  doc.setTextColor(100, 116, 139);
+  doc.text("DIRECCIÓN DE ECONOMÍA AGRARIA", 136, 19.5, { align: "right" });
+  doc.text("Percepción Canon de Agua - Decreto Ley Nº 212/01", 136, 23.5, { align: "right" });
 
-  doc.setDrawColor(200, 200, 200);
-  doc.line(15, 32, 133, 32);
+  // Línea divisoria gris
+  doc.setDrawColor(203, 213, 225);
+  doc.setLineWidth(0.3);
+  doc.line(12, 27, 136, 27);
 
-  // 2. Caja destacada del N° de Comprobante
-  doc.setFillColor(245, 248, 255);
-  doc.setDrawColor(11, 44, 91);
-  doc.setLineWidth(0.6);
-  doc.roundedRect(18, 36, 112, 22, 3, 3, "FD");
-
-  doc.setFontSize(9);
+  // 3. Título y metadatos de presentación
   doc.setFont("helvetica", "bold");
-  doc.setTextColor(...azulOscuro);
-  doc.text("NÚMERO DE COMPROBANTE OFICIAL", 74, 43, { align: "center" });
+  doc.setFontSize(10);
+  doc.setTextColor(30, 41, 59);
+  doc.text("CONSTANCIA OFICIAL DE RECEPCIÓN", 12, 33);
 
-  doc.setFontSize(16);
-  doc.text(numComprobante, 74, 52, { align: "center" });
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(7.5);
+  doc.setTextColor(100, 116, 139);
+  doc.text(`Fecha y hora: ${fechaHoraStr}`, 12, 37.5);
+  doc.text(`Comprobante: ${numComprobante}`, 136, 37.5, { align: "right" });
 
-  // 3. Datos clave del declarante (Ultra Resumen)
+  // 4. Datos del declarante y predio
   const esJuridica = data.tipo_persona === "Jurídica";
   const titular = esJuridica ? (data.razon_social || "-") : (data.productor_fisica || "-");
+  const cuit = esJuridica ? (data.cuit_empresa || "-") : (data.cuit_fisica || "-");
   const docIdentidad = esJuridica
-    ? `CUIT: ${data.cuit_empresa || "-"}`
-    : `${data.tipo_doc || "DNI"}: ${data.num_doc || data.cuit_fisica || "-"}`;
-  const ubicacion = `${data.municipio || "-"}, ${data.departamento || "-"}`;
-  const supTotal = `${data.prod_sup_total || "0"} ha`;
+    ? `Declarante: ${data.declarante_juridica || "-"} (${data.caracter_sociedad || "Representante"})`
+    : `${data.tipo_doc || "DNI"}: ${data.num_doc || "-"}`;
+  const ubicacion = `${data.municipio || "-"}, Depto: ${data.departamento || "-"}`;
+  const renspa = data.renspa || "No informado";
+  const supArroz = `${data.prod_sup_total || 0} ha`;
+  const supSembrada = `${data.prod_sup_sembrada || 0} ha`;
+  const campana = data.prod_campana || "2026/2027";
 
-  doc.setFontSize(10);
-  doc.setFont("helvetica", "bold");
-  doc.setTextColor(...azulOscuro);
-  doc.text("DATOS DE LA PRESENTACIÓN", 18, 67);
-
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(9);
-  doc.setTextColor(...grisTexto);
-
-  let y = 74;
-  const espaciado = 6.5;
-
-  const filas = [
-    ["Titular / Razón Social:", titular],
-    ["Identificación:", docIdentidad],
-    ["Tipo de Persona:", esJuridica ? "Persona Jurídica" : "Persona Física"],
-    ["Ubicación del Predio:", ubicacion],
-    ["Superficie Declarada:", supTotal],
-    ["Fecha y Hora de Envío:", fechaHoraStr]
-  ];
-
-  filas.forEach(([etiqueta, valor]) => {
-    doc.setFont("helvetica", "bold");
-    doc.text(etiqueta, 18, y);
-    doc.setFont("helvetica", "normal");
-    doc.text(String(valor), 62, y);
-    y += espaciado;
+  // TABLA 1: RECUADRO DESTACADO COMPROBANTE Y SUJETO (Estilo DEA)
+  doc.autoTable({
+    startY: 41,
+    margin: { left: 12, right: 12 },
+    tableWidth: 124,
+    head: [["NÚMERO DE COMPROBANTE", "ESTADO DEL TRÁMITE"]],
+    body: [[numComprobante, "REGISTRADO / EN TRÁMITE"]],
+    theme: "plain",
+    headStyles: {
+      fillColor: [30, 41, 59], // Azul pizarra oscuro estilo DEA
+      textColor: [255, 255, 255],
+      fontStyle: "bold",
+      fontSize: 8,
+      halign: "center",
+      cellPadding: 2.2,
+    },
+    styles: {
+      fontSize: 9.5,
+      halign: "center",
+      fontStyle: "bold",
+      textColor: [30, 41, 59],
+      cellPadding: 3,
+    },
+    tableLineColor: [203, 213, 225],
+    tableLineWidth: 0.2,
   });
 
-  // 4. Pie de validez y seguridad
-  doc.setDrawColor(220, 220, 220);
-  doc.line(15, 120, 133, 120);
+  // TABLA 2: DETALLE GENERAL DE LA DECLARACIÓN JURADA
+  const bodyDetalle = [
+    ["Titular / Razón Social", titular],
+    ["CUIT / CUIL", cuit],
+    ["Identificación / Declarante", docIdentidad],
+    ["Ubicación del Establecimiento", ubicacion],
+    ["N° de RENSPA", renspa],
+    ["Superficie Afectada al Cultivo", supArroz],
+    ["Superficie Sembrada declarada", supSembrada],
+    ["Campaña Agrícola", campana]
+  ];
 
-  doc.setFontSize(7.5);
-  doc.setTextColor(120, 120, 120);
-  doc.text(
-    "Esta constancia certifica la recepción de la Declaración Jurada en el sistema oficial del Ministerio.",
-    74, 125, { align: "center" }
-  );
-  doc.text(
-    "Conserve este comprobante ante cualquier requerimiento administrativo.",
-    74, 129, { align: "center" }
-  );
+  doc.autoTable({
+    startY: doc.lastAutoTable.finalY + 4,
+    margin: { left: 12, right: 12 },
+    tableWidth: 124,
+    head: [["DATOS PRINCIPALES", "DETALLE REGISTRADO"]],
+    body: bodyDetalle,
+    theme: "striped",
+    headStyles: {
+      fillColor: [30, 41, 59],
+      textColor: [255, 255, 255],
+      fontStyle: "bold",
+      fontSize: 7.5,
+      halign: "left",
+      cellPadding: 2,
+    },
+    styles: {
+      fontSize: 7.5,
+      textColor: [30, 41, 59],
+      cellPadding: 2,
+    },
+    columnStyles: {
+      0: { fontStyle: "bold", cellWidth: 50 },
+      1: { cellWidth: 74 }
+    },
+    alternateRowStyles: {
+      fillColor: [248, 250, 252],
+    },
+    tableLineColor: [203, 213, 225],
+    tableLineWidth: 0.2,
+  });
+
+  // 5. Pie de validez y seguridad estilo DEA
+  const yPie = doc.lastAutoTable.finalY + 6;
+  doc.setFillColor(248, 250, 252);
+  doc.setDrawColor(203, 213, 225);
+  doc.roundedRect(12, yPie, 124, 18, 1, 1, "FD");
+
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(7);
+  doc.setTextColor(30, 41, 59);
+  doc.text("CONSTANCIA DE PRESENTACIÓN ELECTRÓNICA", 15, yPie + 5);
+
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(6.5);
+  doc.setTextColor(100, 116, 139);
+  const textoLegal = "La presente certificación acredita el ingreso de la Declaración Jurada en la base de datos de la Dirección de Economía Agraria según Decreto Ley Nº 212/01. Conserve este comprobante ante cualquier requerimiento administrativo.";
+  doc.text(textoLegal, 15, yPie + 9.5, { maxWidth: 118 });
 
   return doc;
 }
@@ -891,6 +965,7 @@ document.getElementById("arrozForm").addEventListener("submit", async (e) => {
     { sec: document.getElementById("sec-3"), badge: "badge-sec-3" },
     { sec: document.getElementById("sec-4"), badge: "badge-sec-4" },
     { sec: document.getElementById("sec-5"), badge: "badge-sec-5" },
+    { sec: document.getElementById("sec-6"), badge: "badge-sec-6" },
   ];
 
   let hayErrores = false;
@@ -918,14 +993,14 @@ document.getElementById("arrozForm").addEventListener("submit", async (e) => {
   data["partida_superficie[]"] = formData.getAll("partida_superficie[]");
   data["partida_tenencia[]"] = formData.getAll("partida_tenencia[]");
 
-  // Captura del resto de campos simples
+  // Captura de campos simples
   for (let [key, val] of formData.entries()) {
     if (!key.endsWith("[]")) {
       data[key] = val;
     }
   }
 
-  // 3. Generación de Comprobante oficial: 6 números + 1 letra (ej: 550940W)
+  // 3. Generación de Comprobante oficial: 6 números + 1 letra (ej: 640771H)
   const numRandom = Math.floor(100000 + Math.random() * 900000);
   const letrasValidas = "ABCDEFGHJKLMNPQRSTUVWXYZ";
   const letraRandom = letrasValidas.charAt(Math.floor(Math.random() * letrasValidas.length));
@@ -940,7 +1015,7 @@ document.getElementById("arrozForm").addEventListener("submit", async (e) => {
   data.comprobante = numComprobante;
   data.fecha_presentacion = fechaHoraStr;
 
-  // Helpers para normalizar el nombre del PDF completo de Drive
+  // Helpers para normalización de nombres de archivo
   const limpiarTexto = (str) => {
     return (str || "")
       .toString()
@@ -975,24 +1050,47 @@ document.getElementById("arrozForm").addEventListener("submit", async (e) => {
   const muni = data.municipio || "Municipio";
   const depto = data.departamento || "Depto";
 
-  // PDF completo para Drive: DDJJ_Nombre-Apellido_DNI_Municipio_Depto_DD-MM-AAAA.pdf
-  const nombreArchivoPdf = `DDJJ_${formatearNombre(sujeto)}_${sanitizar(documento)}_${sanitizar(muni)}_${sanitizar(depto)}_${fechaHoyStr}.pdf`;
-  data.nombre_archivo = nombreArchivoPdf;
+  // Estructura idéntica y simétrica para ambos PDFs:
+  // [TIPO]_[COMPROBANTE]_[TITULAR]_[DOC]_[MUNICIPIO]_[DEPTO]_[FECHA].pdf
+  const titularSlug = formatearNombre(sujeto);
+  const docSlug = sanitizar(documento);
+  const muniSlug = sanitizar(muni);
+  const deptoSlug = sanitizar(depto);
 
-  // 4. Generación del PDF Completo en memoria para Drive
+  const baseNombre = `${numComprobante}_${titularSlug}_${docSlug}_${muniSlug}_${deptoSlug}_${fechaHoyStr}`;
+  const nombreArchivoDDJJ = `DDJJ_${baseNombre}.pdf`;
+  const nombreArchivoComprobante = `COMPROBANTE_${baseNombre}.pdf`;
+
+  // 4. Generación de AMBOS PDFs en memoria (Base64)
   let pdfBase64 = null;
   if (typeof generarPdfEnMemoria === "function") {
     try {
       pdfBase64 = await generarPdfEnMemoria(data, numComprobante, fechaHoraStr);
     } catch (err) {
-      console.warn("No se pudo generar el Base64 del PDF completo:", err);
+      console.warn("No se pudo generar el Base64 de la DDJJ:", err);
+    }
+  }
+
+  let comprobantePdfBase64 = null;
+  let docComprobanteObj = null;
+  if (typeof generarComprobanteResumen === "function") {
+    try {
+      docComprobanteObj = await generarComprobanteResumen(data, numComprobante, fechaHoraStr);
+      if (docComprobanteObj) {
+        const dataUriComp = docComprobanteObj.output("datauristring");
+        comprobantePdfBase64 = dataUriComp.split(",")[1];
+      }
+    } catch (err) {
+      console.warn("No se pudo generar el Base64 del Comprobante:", err);
     }
   }
 
   const payload = {
     ...data,
-    nombre_archivo: nombreArchivoPdf,
-    pdfBase64: pdfBase64
+    nombre_archivo_ddjj: nombreArchivoDDJJ,
+    pdfBase64: pdfBase64,
+    nombre_archivo_comprobante: nombreArchivoComprobante,
+    comprobantePdfBase64: comprobantePdfBase64
   };
 
   // 5. Envío al backend de Google Apps Script
@@ -1008,19 +1106,16 @@ document.getElementById("arrozForm").addEventListener("submit", async (e) => {
       throw new Error(resultado.message || "Error informado por el servidor");
     }
 
-    // --- PANTALLA DE ÉXITO Y TRANSICIÓN VISUAL ---
+    // --- PANTALLA DE ÉXITO ---
     form.style.display = "none";
 
-    // 1. Ocultar la caja verde de recomendaciones usando su ID exacto del HTML
+    // Ocultar caja de ayuda general usando su ID exacto
     const cajaAyudaGeneral = document.getElementById("boxDocAyudaGeneral");
-    if (cajaAyudaGeneral) {
-      cajaAyudaGeneral.style.display = "none";
-    }
+    if (cajaAyudaGeneral) cajaAyudaGeneral.style.display = "none";
 
     const msg = document.getElementById("mensajeExito");
     const txtComp = document.getElementById("txtComprobante");
 
-    // 2. Configurar texto de comprobante, Botón Azul y Alerta Roja
     if (txtComp) {
       txtComp.innerText = `N° de Comprobante: ${numComprobante}`;
       txtComp.style.fontSize = "22px";
@@ -1066,21 +1161,21 @@ document.getElementById("arrozForm").addEventListener("submit", async (e) => {
           Descargar Comprobante
         `;
 
+        // Descarga directa con el nombre normalizado idéntico a Drive
         btnDescargar.onclick = () => {
           try {
-            if (typeof generarComprobanteResumen === "function") {
-              const docResumen = generarComprobanteResumen(data, numComprobante, fechaHoraStr);
-              docResumen.save(`Comprobante_${numComprobante}.pdf`);
-            } else if (pdfBase64) {
+            if (docComprobanteObj) {
+              docComprobanteObj.save(nombreArchivoComprobante);
+            } else if (comprobantePdfBase64) {
               const link = document.createElement("a");
-              link.href = "data:application/pdf;base64," + pdfBase64;
-              link.download = `Comprobante_${numComprobante}.pdf`;
+              link.href = "data:application/pdf;base64," + comprobantePdfBase64;
+              link.download = nombreArchivoComprobante;
               document.body.appendChild(link);
               link.click();
               document.body.removeChild(link);
             }
           } catch (e) {
-            console.error("Error al generar descarga:", e);
+            console.error("Error al descargar comprobante:", e);
             alert("No se pudo procesar la descarga en este momento.");
           }
         };
@@ -1247,6 +1342,7 @@ function inicializarControlBadges() {
     { sec: document.getElementById("sec-3"), badge: "badge-sec-3" },
     { sec: document.getElementById("sec-4"), badge: "badge-sec-4" },
     { sec: document.getElementById("sec-5"), badge: "badge-sec-5" },
+    { sec: document.getElementById("sec-6"), badge: "badge-sec-6" }
   ];
 
   secciones.forEach(({ sec, badge }) => {
@@ -1260,7 +1356,77 @@ function inicializarControlBadges() {
 }
 
 // ==============================================================================
-// 6. BASE DE DATOS GEOGRÁFICA Y CASCADA DINÁMICA DE DOMICILIO
+// SECCIÓN 6. LÓGICA DE CÓDIGO ICAA (6 DÍGITOS)
+// ==============================================================================
+const selIcaaTipo = document.getElementById("icaa_tipo_derecho");
+const selIcaaFuente = document.getElementById("icaa_fuente_agua");
+const inputIcaaNum = document.getElementById("icaa_num_expediente");
+const hiddenIcaaCodigo = document.getElementById("icaa_codigo_completo");
+
+function actualizarCodigoIcaa() {
+  if (!inputIcaaNum) return;
+
+  // 1. Limitar solo números (máximo 3)
+  let valNum = inputIcaaNum.value.replace(/\D/g, "").slice(0, 3);
+
+  // 2. Si tiene contenido, rellenar con ceros a 3 dígitos (ej: 1 -> 001, 52 -> 052)
+  if (valNum.length > 0) {
+    valNum = valNum.padStart(3, "0");
+  }
+  inputIcaaNum.value = valNum;
+
+  // 3. Obtener códigos de los desplegables
+  const tipoVal = selIcaaTipo ? selIcaaTipo.value : "";
+  const fuenteVal = selIcaaFuente ? selIcaaFuente.value : "";
+
+  let codTipo = "";
+  if (tipoVal === "Concesión") codTipo = "1";
+  else if (tipoVal === "Permiso") codTipo = "2";
+
+  let codFuente = "";
+  if (fuenteVal === "Superficial") codFuente = "01";
+  else if (fuenteVal === "Subterráneo") codFuente = "02";
+
+  // 4. Si están los 3 datos listos, armamos el código de 6 dígitos
+  if (codTipo && codFuente && valNum.length === 3) {
+    if (hiddenIcaaCodigo) hiddenIcaaCodigo.value = `${codTipo}${codFuente}${valNum}`;
+  } else {
+    if (hiddenIcaaCodigo) hiddenIcaaCodigo.value = "";
+  }
+
+  // Revalidar el badge de la sección 6
+  const sec6 = document.getElementById("sec-6");
+  if (sec6 && typeof validarSeccion === "function") {
+    validarSeccion(sec6, "badge-sec-6");
+  }
+}
+
+// Al salir del campo (blur), aplica los ceros automáticos
+if (inputIcaaNum) {
+  inputIcaaNum.addEventListener("blur", actualizarCodigoIcaa);
+  // Al tipear, solo permitir dígitos numéricos
+  inputIcaaNum.addEventListener("input", (e) => {
+    e.target.value = e.target.value.replace(/\D/g, "").slice(0, 3);
+  });
+}
+
+if (selIcaaTipo) selIcaaTipo.addEventListener("change", actualizarCodigoIcaa);
+if (selIcaaFuente) selIcaaFuente.addEventListener("change", actualizarCodigoIcaa);
+
+// Acordeón de ayuda de Sección 6
+const btnToggleDocAyudaIcaa = document.getElementById("btnToggleDocAyudaIcaa");
+const contenidoDocAyudaIcaa = document.getElementById("contenidoDocAyudaIcaa");
+const flechaAyudaIcaa = document.getElementById("flechaAyudaIcaa");
+
+if (btnToggleDocAyudaIcaa && contenidoDocAyudaIcaa) {
+  btnToggleDocAyudaIcaa.addEventListener("click", () => {
+    const abierto = contenidoDocAyudaIcaa.classList.toggle("abierto");
+    if (flechaAyudaIcaa) flechaAyudaIcaa.classList.toggle("rotada", abierto);
+  });
+}
+
+// ==============================================================================
+// 7. BASE DE DATOS GEOGRÁFICA Y CASCADA DINÁMICA DE DOMICILIO
 // ==============================================================================
 const PAISES_MUNDO = [
   "Afganistán",
@@ -1786,7 +1952,7 @@ const CODIGOS_RENSPA_CORRIENTES = {
 };
 
 // ==============================================================================
-// 7. SECCIÓN PREDIO, TENENCIA Y MÁSCARAS ESTRICTAS (PARTIDAS ADREMA Y RENSPA)
+// 8. SECCIÓN PREDIO, TENENCIA Y MÁSCARAS ESTRICTAS (PARTIDAS ADREMA Y RENSPA)
 // ==============================================================================
 function inicializarPredioYTenencia() {
   const selDepto = document.getElementById("departamento");
@@ -2125,7 +2291,7 @@ function inicializarPredioYTenencia() {
 }
 
 // ==============================================================================
-// 8. RESTRICCIONES Y VALIDACIONES SEMÁNTICAS GLOBALES
+// 9. RESTRICCIONES Y VALIDACIONES SEMÁNTICAS GLOBALES
 // ==============================================================================
 
 // Algoritmo oficial AFIP Módulo 11 para CUIT/CUIL
