@@ -6,7 +6,7 @@
  *
  * 1. ALTERNANCIA DINÁMICA: PERSONA FÍSICA / PERSONA JURÍDICA Y FORMATO CUIT
  * 2. MAPA LEAFLET OFICIAL (ESRI SATÉLITE + IGN + DIBUJO Y GEOLOCALIZACIÓN)
- * 3. GENERADOR DE PDF EN MEMORIA (JSPDF + AUTOTABLE)
+ * 3. GENERADORES DE PDF EN MEMORIA (DDJJ, COMPROBANTE Y APROBACIÓN CON JSPDF)
  * 4. ENVÍO DEL FORMULARIO Y CONSUMO DE API APPS SCRIPT
  * 5. VALIDACIÓN EN TIEMPO REAL Y CONTROL DE BADGES POR SECCIÓN
  * 6. LÓGICA DE CÓDIGO ICAA (6 DÍGITOS)
@@ -17,6 +17,40 @@
 
 // URL DEL APPS SCRIPT PUBLICADO (WEB APP)
 const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbx-8zlXDljjv6bjCO1RaaUblLvhO16EWuVBV_A4Jd7SqpNorZM4oFeuLrD_AGtqQlUI/exec";
+
+// ==============================================================================
+// PRECARGA Y OPTIMIZACIÓN DEL BANNER OFICIAL EN MEMORIA (EVITA QUE SE TRANQUE)
+// ==============================================================================
+let bannerBase64Cached = null;
+
+async function precargarBanner() {
+  try {
+    const img = await cargarImagen("assets/banner.png");
+    if (!img) return;
+
+    // Reducimos el ancho máximo a 900px (nitidez perfecta para A4 y A5)
+    const maxAncho = 900;
+    const ratio = img.height / img.width;
+    const anchoFinal = Math.min(img.width, maxAncho);
+    const altoFinal = anchoFinal * ratio;
+
+    const canvas = document.createElement("canvas");
+    canvas.width = anchoFinal;
+    canvas.height = altoFinal;
+    const ctx = canvas.getContext("2d");
+
+    // Fondo blanco por si el PNG original tenía transparencias
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, anchoFinal, altoFinal);
+
+    ctx.drawImage(img, 0, 0, anchoFinal, altoFinal);
+
+    // Lo guardamos en memoria ultra liviano (ocupa monedas de KB)
+    bannerBase64Cached = canvas.toDataURL("image/jpeg", 0.75);
+  } catch (e) {
+    console.warn("No se pudo precargar el banner institucional:", e);
+  }
+}
 
 // ==============================================================================
 // 1. ALTERNANCIA DINÁMICA: PERSONA FÍSICA / PERSONA JURÍDICA
@@ -37,7 +71,7 @@ document.addEventListener("DOMContentLoaded", () => {
       bloqueFisica.style.display = "none";
       bloqueJuridica.style.display = "block";
 
-      // 1. Desactivar campos requeridos de Persona Física (para que el navegador no bloquee el envío)
+      // 1. Desactivar campos requeridos de Persona Física
       const inputProdFisica = document.getElementById("productor_fisica");
       const selectTipoDoc = document.getElementById("tipo_doc");
       const inputNumDoc = document.getElementById("num_doc");
@@ -82,7 +116,7 @@ document.addEventListener("DOMContentLoaded", () => {
       if (inputCuitFisica) inputCuitFisica.required = true;
       if (selectSexoFisica) selectSexoFisica.required = true;
 
-      // 2. Desactivar campos requeridos de Persona Jurídica (evita el error 'is not focusable')
+      // 2. Desactivar campos requeridos de Persona Jurídica
       const inputDeclarante = document.getElementById("declarante_juridica");
       const inputCuilDeclarante = document.getElementById("cuil_declarante");
       const selectSexoJuridica = document.getElementById("sexo_juridica");
@@ -185,7 +219,7 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   });
 
-  // Desplegable de Ayuda: Sección 1 ¿Qué documentación tener a mano?
+  // Desplegables de ayuda
   const btnToggleAyuda = document.getElementById("btnToggleDocAyuda");
   const contenidoAyuda = document.getElementById("contenidoDocAyuda");
   const flechaAyuda = document.getElementById("flechaAyuda");
@@ -197,11 +231,8 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
-  // Desplegable de Ayuda: Sección 2 (Contacto)
   const btnAyudaContacto = document.getElementById("btnToggleDocAyudaContacto");
-  const contAyudaContacto = document.getElementById(
-    "contenidoDocAyudaContacto",
-  );
+  const contAyudaContacto = document.getElementById("contenidoDocAyudaContacto");
   const flechaContacto = document.getElementById("flechaAyudaContacto");
 
   if (btnAyudaContacto && contAyudaContacto) {
@@ -211,13 +242,8 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
-  // Desplegable de Ayuda: Sección 3 (Domicilio)
-  const btnAyudaDomicilio = document.getElementById(
-    "btnToggleDocAyudaDomicilio",
-  );
-  const contAyudaDomicilio = document.getElementById(
-    "contenidoDocAyudaDomicilio",
-  );
+  const btnAyudaDomicilio = document.getElementById("btnToggleDocAyudaDomicilio");
+  const contAyudaDomicilio = document.getElementById("contenidoDocAyudaDomicilio");
   const flechaDomicilio = document.getElementById("flechaAyudaDomicilio");
 
   if (btnAyudaDomicilio && contAyudaDomicilio) {
@@ -227,7 +253,6 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
-  // Desplegable de Ayuda: Sección 4 (Predio y Tenencia)
   const btnAyudaPredio = document.getElementById("btnToggleDocAyudaPredio");
   const contAyudaPredio = document.getElementById("contenidoDocAyudaPredio");
   const flechaPredio = document.getElementById("flechaAyudaPredio");
@@ -239,13 +264,8 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
-  // Desplegable de Ayuda: Sección 5 (Producción)
-  const btnAyudaProduccion = document.getElementById(
-    "btnToggleDocAyudaProduccion",
-  );
-  const contAyudaProduccion = document.getElementById(
-    "contenidoDocAyudaProduccion",
-  );
+  const btnAyudaProduccion = document.getElementById("btnToggleDocAyudaProduccion");
+  const contAyudaProduccion = document.getElementById("contenidoDocAyudaProduccion");
   const flechaProduccion = document.getElementById("flechaAyudaProduccion");
 
   if (btnAyudaProduccion && contAyudaProduccion) {
@@ -255,7 +275,6 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
-  // Desplegable de Ayuda: Sección 6 (Mapa interactivo)
   const btnAyudaMapa = document.getElementById("btnToggleDocAyudaMapa");
   const contAyudaMapa = document.getElementById("contenidoDocAyudaMapa");
   const flechaMapa = document.getElementById("flechaAyudaMapa");
@@ -267,7 +286,6 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
-  // Desplegable de Ayuda: General (Encabezado)
   const btnAyudaGeneral = document.getElementById("btnToggleDocAyudaGeneral");
   const contAyudaGeneral = document.getElementById("contenidoDocAyudaGeneral");
   const flechaGeneral = document.getElementById("flechaAyudaGeneral");
@@ -279,12 +297,14 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
-  // Inicializaciones al cargar el documento
+  // Inicializaciones al cargar
   actualizarVisibilidadTipoPersona();
   inicializarControlBadges();
   inicializarCascadaDomicilio();
   inicializarPredioYTenencia();
   inicializarRestriccionesCampos();
+  precargarBanner();
+  actualizarBadgeMapa();
 });
 
 // ==============================================================================
@@ -318,7 +338,6 @@ document.addEventListener("DOMContentLoaded", () => {
     maxZoom: 18,
   });
 
-  // Conmutador de capas satelital e IGN
   document.getElementById("btnCapaSatelite").addEventListener("click", () => {
     map.removeLayer(capaIGN);
     map.addLayer(capaSatelite);
@@ -349,7 +368,6 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
-  // Geolocalización del dispositivo
   document
     .getElementById("btnDetectarUbicacion")
     .addEventListener("click", () => {
@@ -384,7 +402,6 @@ document.addEventListener("DOMContentLoaded", () => {
       );
     });
 
-  // Panel plegable de coordenadas
   document
     .getElementById("btnAbrirCargarCoords")
     .addEventListener("click", () => {
@@ -464,7 +481,6 @@ function iniciarModoDibujo() {
   document.getElementById("mapaInstruccion").innerText =
     "Hacé clic en el mapa para marcar las esquinas. Tocá el primer punto (círculo verde) para cerrar el lote.";
 
-  // Activa el cursor de precisión en el mapa
   const contMapa = document.getElementById("mapaLote");
   if (contMapa) contMapa.classList.add("mapa-modo-dibujo");
 }
@@ -516,7 +532,6 @@ function agregarVertice(lat, lng) {
 function cerrarPoligono(hectareasForzadas) {
   modoDibujoActivo = false;
 
-  // Remueve el cursor de dibujo y vuelve al cursor habitual
   const contMapa = document.getElementById("mapaLote");
   if (contMapa) contMapa.classList.remove("mapa-modo-dibujo");
 
@@ -551,6 +566,7 @@ function cerrarPoligono(hectareasForzadas) {
     JSON.stringify(puntosLote);
 
   activarVerticesArrastrables();
+  actualizarBadgeMapa();
 }
 
 function crearCuadradoAlrededorDePunto(lat, lng, supHa) {
@@ -605,7 +621,6 @@ function calcularHectareas(coords) {
 }
 
 function limpiarTodoElMapa() {
-  // Remueve el cursor de dibujo si estaba activo
   const contMapa = document.getElementById("mapaLote");
   if (contMapa) contMapa.classList.remove("mapa-modo-dibujo");
 
@@ -625,159 +640,26 @@ function limpiarTodoElMapa() {
   document.getElementById("coordenadas_lote").value = "";
   document.getElementById("mapaInstruccion").innerText =
     "Marcar el lote en el mapa es opcional: la declaración se presenta igual. Marcarlo ayuda a que la evaluación ubique el terreno afectado.";
+  actualizarBadgeMapa();
 }
 
 // ==============================================================================
-// 3. GENERADOR DE PDF EN MEMORIA (JSPDF + AUTOTABLE)
+// CONTROL DE ESTADO OBLIGATORIO PARA EL MAPA
 // ==============================================================================
-function generarPdfEnMemoria(data, numComprobante, fechaHoraStr) {
-  const { jsPDF } = window.jspdf;
-  const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+function actualizarBadgeMapa() {
+  const badge = document.getElementById("badge-sec-7");
+  const inputCoords = document.getElementById("coordenadas_lote");
+  if (!badge) return;
 
-  // Encabezado Institucional
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(13);
-  doc.setTextColor(46, 45, 44);
-  doc.text("GOBIERNO DE LA PROVINCIA DE CORRIENTES", 14, 18);
-  doc.setFontSize(9.5);
-  doc.setTextColor(100, 116, 139);
-  doc.text("Ministerio de Producción — Dirección de Economía Agraria", 14, 24);
-  doc.text("DECLARACIÓN JURADA DE PRODUCCIÓN ARROCERA", 14, 29);
+  const tieneLote = inputCoords && inputCoords.value && inputCoords.value.trim().length > 5;
 
-  doc.setDrawColor(226, 232, 240);
-  doc.line(14, 32, 196, 32);
-
-  // Metadatos del Trámite
-  doc.setFontSize(8);
-  doc.setFont("helvetica", "normal");
-  doc.setTextColor(46, 45, 44);
-  doc.text(`Comprobante N°: ${numComprobante}`, 14, 37);
-  doc.text(`Fecha y Hora: ${fechaHoraStr}`, 130, 37);
-
-  // Mapeo condicional Persona Física / Jurídica
-  const esJuridica = data.tipo_persona === "Jurídica";
-  const nombreProductor = esJuridica
-    ? data.razon_social
-    : data.productor_fisica;
-  const cuitProductor = esJuridica ? data.cuit_empresa : data.cuit_fisica;
-  const docIdentidad = esJuridica
-    ? `Declarante: ${data.declarante_juridica || "-"} (CUIL: ${data.cuil_declarante || "-"})`
-    : `${data.tipo_doc || "DNI"}: ${data.num_doc || "-"}`;
-  const sexoProductor = esJuridica
-    ? data.sexo_juridica || "-"
-    : data.sexo_fisica || "-";
-  const caracterFirma = esJuridica
-    ? data.caracter_sociedad === "Otro"
-      ? `Otro: ${data.caracter_otro || "-"}`
-      : data.caracter_sociedad || "-"
-    : "Titular";
-
-  // TABLA 1: DATOS DEL PRODUCTOR Y CONTACTO
-  const bodyTabla1 = [
-    ["Apellido y Nombre / Razón Social", nombreProductor || "-"],
-    ["Tipo de Persona", data.tipo_persona || "Física"],
-    ["Documento de Identidad / Declarante", docIdentidad],
-    ["Carácter ante la sociedad", caracterFirma],
-    ["CUIT / CUIL", cuitProductor || "-"],
-    ["Sexo", sexoProductor],
-    ["Teléfono Principal", data.telefono1 || "-"],
-    ["Correo Electrónico", data.email || "-"],
-  ];
-
-  doc.autoTable({
-    startY: 41,
-    margin: { left: 14, right: 14 },
-    tableWidth: 182,
-    head: [["1. DATOS DEL PRODUCTOR Y CONTACTO", "DETALLE"]],
-    body: bodyTabla1,
-    theme: "striped",
-    headStyles: {
-      fillColor: [29, 86, 143],
-      fontSize: 7.5,
-      textColor: [255, 255, 255],
-    },
-    styles: { fontSize: 7.5, cellPadding: 1.8, textColor: [46, 45, 44] },
-    columnStyles: { 0: { fontStyle: "bold", cellWidth: 65 } },
-  });
-
-  // TABLA 2: DOMICILIO
-  const locDetalle = `Municipio: ${data.domicilio_municipio || "-"}, Depto: ${data.domicilio_depto || "-"}`;
-
-  doc.autoTable({
-    startY: doc.lastAutoTable.finalY + 4,
-    margin: { left: 14, right: 14 },
-    tableWidth: 182,
-    head: [["2. DOMICILIO (PARTICULAR O LEGAL)", "DETALLE"]],
-    body: [
-      ["Tipo de Domicilio", data.domicilio_tipo || "Particular"],
-      ["Calle / Ruta y Número", data.domicilio_calle || "-"],
-      ["Municipio y Departamento", locDetalle],
-      [
-        "Provincia y País",
-        `${data.domicilio_provincia || "Corrientes"}, ${data.domicilio_pais || "Argentina"}`,
-      ],
-    ],
-    theme: "striped",
-    headStyles: {
-      fillColor: [29, 86, 143],
-      fontSize: 7.5,
-      textColor: [255, 255, 255],
-    },
-    styles: { fontSize: 7.5, cellPadding: 1.8, textColor: [46, 45, 44] },
-    columnStyles: { 0: { fontStyle: "bold", cellWidth: 65 } },
-  });
-
-  // TABLA 3: PREDIO Y PRODUCCIÓN ARROCERA
-  doc.autoTable({
-    startY: doc.lastAutoTable.finalY + 4,
-    margin: { left: 14, right: 14 },
-    tableWidth: 182,
-    head: [["3. PREDIO Y PRODUCCIÓN ARROCERA", "VALOR"]],
-    body: [
-      [
-        "Departamento / Municipio del Predio",
-        `${data.departamento || "-"} / ${data.municipio || "-"}`,
-      ],
-      ["N° Partida Inmobiliaria (Adrema)", data.partida || "-"],
-      ["Tenencia de la Partida", data.tenencia || "-"],
-      ["RENSPA", data.renspa || "-"],
-      ["Superficie Total Destinada (Ha)", `${data.sup_arroz || "0.0"} ha`],
-      [
-        "Superficie Sembrada / Regada (Ha)",
-        `${data.sup_sembrada || "0.0"} ha / ${data.sup_regada || "0.0"} ha`,
-      ],
-      [
-        "Fecha Inicio Siembra / Campaña",
-        `${data.fecha_siembra || "-"} (Campaña ${data.campana || "2026/2027"})`,
-      ],
-      [
-        "Coordenadas del Lote (GPS)",
-        data.coordenadas_lote
-          ? "Geometría trazada en el mapa"
-          : "No informadas en mapa",
-      ],
-    ],
-    theme: "striped",
-    headStyles: {
-      fillColor: [29, 86, 143],
-      fontSize: 7.5,
-      textColor: [255, 255, 255],
-    },
-    styles: { fontSize: 7.5, cellPadding: 1.8, textColor: [46, 45, 44] },
-    columnStyles: { 0: { fontStyle: "bold", cellWidth: 65 } },
-  });
-
-  // Texto Legal al pie
-  const yLegal = doc.lastAutoTable.finalY + 6;
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(7);
-  doc.setTextColor(120, 53, 15);
-  const textoLegal =
-    "DECLARO BAJO JURAMENTO QUE LOS DATOS CONSIGNADOS PRECEDENTEMENTE SON VERACES Y REFLEJAN LA REALIDAD DEL ESTABLECIMIENTO. ASUMO CONOCER LAS SANCIONES ESPECIFICADAS POR LA LEY QUE ME CORRESPONDE EN CASO DE VERIFICARSE FALSEDAD EN LOS DATOS (ART. 292 Y 293 CÓDIGO PENAL DE LA NACIÓN).";
-  doc.text(textoLegal, 14, yLegal, { maxWidth: 182 });
-
-  const dataUri = doc.output("datauristring");
-  return dataUri.split(",")[1];
+  if (tieneLote) {
+    badge.className = "status-badge completo";
+    badge.innerHTML = `<span class="badge-icon" style="font-weight:900; font-size:11px;">✓</span> <span class="badge-txt">Completo</span>`;
+  } else {
+    badge.className = "status-badge incompleto";
+    badge.innerHTML = `<span class="badge-icon"><svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><circle cx="4" cy="12" r="3"/><circle cx="12" cy="12" r="3"/><circle cx="20" cy="12" r="3"/></svg></span> <span class="badge-txt">Incompleto</span>`;
+  }
 }
 
 // ==============================================================================
@@ -797,59 +679,211 @@ function cargarImagen(url) {
 }
 
 // ==============================================================================
-// GENERADOR DE COMPROBANTE OFICIAL (ESTILO INSTITUCIONAL DEA)
+// 3. GENERADORES DE PDF EN MEMORIA (OPTIMIZADOS CON COMPRESIÓN)
 // ==============================================================================
+
+/**
+ * Helper para cargar imagen
+ */
+function cargarImagen(url) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = "Anonymous";
+    img.onload = () => resolve(img);
+    img.onerror = () => {
+      console.warn("No se pudo cargar la imagen en: " + url);
+      resolve(null);
+    };
+    img.src = url;
+  });
+}
+
+/**
+ * 3.A. GENERADOR DE DDJJ COMPLETA (A4) - PARA ARCHIVO EN DRIVE
+ */
+async function generarPdfEnMemoria(data, numComprobante, fechaHoraStr) {
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({
+    orientation: "portrait",
+    unit: "mm",
+    format: "a4",
+    compress: true
+  });
+
+  let yInicio = 15;
+  if (bannerBase64Cached) {
+    doc.addImage(bannerBase64Cached, "JPEG", 14, 10, 182, 24);
+    yInicio = 38;
+  }
+
+  doc.setDrawColor(203, 213, 225);
+  doc.setLineWidth(0.3);
+  doc.line(14, yInicio, 196, yInicio);
+
+  doc.setFontSize(8.5);
+  doc.setFont("helvetica", "normal");
+  doc.setTextColor(30, 41, 59);
+  doc.text(`Comprobante N°: ${numComprobante}`, 14, yInicio + 6);
+  doc.text(`Fecha y Hora: ${fechaHoraStr}`, 196, yInicio + 6, { align: "right" });
+
+  const esJuridica = data.tipo_persona === "Jurídica";
+  const nombreProductor = esJuridica ? data.razon_social : data.productor_fisica;
+  const cuitProductor = esJuridica ? data.cuit_empresa : data.cuit_fisica;
+  const docIdentidad = esJuridica
+    ? `Declarante: ${data.declarante_juridica || "-"} (CUIL: ${data.cuil_declarante || "-"})`
+    : `${data.tipo_doc || "DNI"}: ${data.num_doc || "-"}`;
+  const sexoProductor = esJuridica ? data.sexo_juridica || "-" : data.sexo_fisica || "-";
+  const caracterFirma = esJuridica
+    ? data.caracter_sociedad === "Otro"
+      ? `Otro: ${data.caracter_otro || "-"}`
+      : data.caracter_sociedad || "-"
+    : "Titular";
+
+  // TABLA 1: DATOS DEL PRODUCTOR Y CONTACTO
+  const bodyTabla1 = [
+    ["Apellido y Nombre / Razón Social", nombreProductor || "-"],
+    ["Tipo de Persona", data.tipo_persona || "Física"],
+    ["Documento de Identidad / Declarante", docIdentidad],
+    ["Carácter ante la sociedad", caracterFirma],
+    ["CUIT / CUIL", cuitProductor || "-"],
+    ["Sexo", sexoProductor],
+    ["Teléfono Principal", data.telefono1 || "-"],
+    ["Correo Electrónico", data.email || "-"],
+  ];
+
+  doc.autoTable({
+    startY: yInicio + 10,
+    margin: { left: 14, right: 14 },
+    tableWidth: 182,
+    head: [["1. DATOS DEL PRODUCTOR Y CONTACTO", "DETALLE"]],
+    body: bodyTabla1,
+    theme: "striped",
+    headStyles: {
+      fillColor: [29, 86, 143],
+      fontSize: 7.5,
+      textColor: [255, 255, 255],
+    },
+    styles: { fontSize: 7.5, cellPadding: 1.8, textColor: [46, 45, 44] },
+    columnStyles: { 0: { fontStyle: "bold", cellWidth: 65 } },
+  });
+
+  // TABLA 2: DOMICILIO
+  const domCalle = data.domicilio_calle || data.dom_calle_ruta || "-";
+  const domMuni = data.domicilio_municipio || data.dom_municipio || "-";
+  const domDepto = data.domicilio_depto || data.dom_departamento || "-";
+  const domProvPais = `${data.domicilio_provincia || "Corrientes"}, ${data.domicilio_pais || "Argentina"}`;
+
+  doc.autoTable({
+    startY: doc.lastAutoTable.finalY + 4,
+    margin: { left: 14, right: 14 },
+    tableWidth: 182,
+    head: [["2. DOMICILIO (PARTICULAR O LEGAL)", "DETALLE"]],
+    body: [
+      ["Tipo de Domicilio", data.domicilio_tipo || "Particular"],
+      ["Calle / Ruta y Número", domCalle],
+      ["Municipio y Departamento", `${domMuni}, Depto: ${domDepto}`],
+      ["Provincia y País", domProvPais],
+    ],
+    theme: "striped",
+    headStyles: {
+      fillColor: [29, 86, 143],
+      fontSize: 7.5,
+      textColor: [255, 255, 255],
+    },
+    styles: { fontSize: 7.5, cellPadding: 1.8, textColor: [46, 45, 44] },
+    columnStyles: { 0: { fontStyle: "bold", cellWidth: 65 } },
+  });
+
+  // TABLA 3: PREDIO Y PRODUCCIÓN ARROCERA
+  let partidasTexto = "-";
+  if (Array.isArray(data["partida_numero[]"])) {
+    partidasTexto = data["partida_numero[]"].map((p, i) => {
+      const sup = (data["partida_superficie[]"] || [])[i] || "0";
+      const ten = (data["partida_tenencia[]"] || [])[i] || "-";
+      return `Partida: ${p} (${sup} ha, ${ten})`;
+    }).join(" | ");
+  }
+
+  doc.autoTable({
+    startY: doc.lastAutoTable.finalY + 4,
+    margin: { left: 14, right: 14 },
+    tableWidth: 182,
+    head: [["3. PREDIO Y PRODUCCIÓN ARROCERA", "VALOR"]],
+    body: [
+      ["Departamento / Municipio del Predio", `${data.departamento || "-"} / ${data.municipio || "-"}`],
+      ["Partidas Inmobiliarias declaradas", partidasTexto],
+      ["N° de RENSPA", data.renspa || "No informado"],
+      ["Superficie Total Afectada (ha)", `${data.prod_sup_total || 0} ha`],
+      [
+        "Superficie Sembrada / Regada / Cosechada",
+        `Sembrada: ${data.prod_sup_sembrada || 0} ha | Regada: ${data.prod_sup_regada || 0} ha | Cosechada: ${data.prod_sup_cosechada || 0} ha`,
+      ],
+      [
+        "Fecha Inicio Siembra / Campaña",
+        `Inicio: ${data.prod_fecha_siembra || "-"} | Campaña: ${data.prod_campana || "-"}`,
+      ],
+      [
+        "Concesión ICAA (Código DEA)",
+        `${data.icaa_codigo_completo || "-"} (${data.icaa_tipo_derecho || "-"} - ${data.icaa_fuente_agua || "-"})`,
+      ],
+      [
+        "Coordenadas del Lote (GPS)",
+        data.coordenadas_lote ? "Geometría trazada en el mapa" : "No delimitado en mapa",
+      ],
+    ],
+    theme: "striped",
+    headStyles: {
+      fillColor: [29, 86, 143],
+      fontSize: 7.5,
+      textColor: [255, 255, 255],
+    },
+    styles: { fontSize: 7.5, cellPadding: 1.8, textColor: [46, 45, 44] },
+    columnStyles: { 0: { fontStyle: "bold", cellWidth: 65 } },
+  });
+
+  const yLegal = doc.lastAutoTable.finalY + 5;
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(7);
+  doc.setTextColor(120, 53, 15);
+  const textoLegal =
+    "DECLARO BAJO JURAMENTO QUE LOS DATOS CONSIGNADOS PRECEDENTEMENTE SON VERACES Y REFLEJAN LA REALIDAD DEL ESTABLECIMIENTO. ASUMO CONOCER LAS SANCIONES ESPECIFICADAS POR LA LEY QUE ME CORRESPONDE EN CASO DE VERIFICARSE FALSEDAD EN LOS DATOS (ART. 292 Y 293 CÓDIGO PENAL DE LA NACIÓN).";
+  doc.text(textoLegal, 14, yLegal, { maxWidth: 182 });
+
+  const dataUri = doc.output("datauristring");
+  return dataUri.split(",")[1];
+}
+
+/**
+ * 3.B. GENERADOR DE COMPROBANTE OFICIAL (A5) - PARA DESCARGA DEL PRODUCTOR
+ */
 async function generarComprobanteResumen(data, numComprobante, fechaHoraStr) {
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF({
     orientation: "portrait",
     unit: "mm",
-    format: "a5" // Formato A5: 148 mm de ancho x 210 mm de alto
+    format: "a5",
+    compress: true
   });
 
-  // 1. Carga del logo oficial
-  let logoImg = null;
-  try {
-    logoImg = await cargarImagen("assets/gobiernoDeCtesLOGO.png");
-  } catch (e) {
-    console.warn("Error cargando logo:", e);
+  if (bannerBase64Cached) {
+    doc.addImage(bannerBase64Cached, "JPEG", 12, 10, 124, 18);
   }
 
-  // 2. Encabezado institucional estilo DEA
-  if (logoImg) {
-    // Proporción aproximada para que no se deforme (ancho 48mm x alto 14mm)
-    doc.addImage(logoImg, "PNG", 12, 10, 48, 14);
-  }
-
-  // Textos complementarios de cabecera a la derecha del logo
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(8.5);
-  doc.setTextColor(30, 41, 59); // #1e293b
-  doc.text("MINISTERIO DE PRODUCCIÓN", 136, 15, { align: "right" });
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(7.5);
-  doc.setTextColor(100, 116, 139);
-  doc.text("DIRECCIÓN DE ECONOMÍA AGRARIA", 136, 19.5, { align: "right" });
-  doc.text("Percepción Canon de Agua - Decreto Ley Nº 212/01", 136, 23.5, { align: "right" });
-
-  // Línea divisoria gris
   doc.setDrawColor(203, 213, 225);
   doc.setLineWidth(0.3);
-  doc.line(12, 27, 136, 27);
+  doc.line(12, 32, 136, 32);
 
-  // 3. Título y metadatos de presentación
   doc.setFont("helvetica", "bold");
   doc.setFontSize(10);
   doc.setTextColor(30, 41, 59);
-  doc.text("CONSTANCIA OFICIAL DE RECEPCIÓN", 12, 33);
+  doc.text("CONSTANCIA OFICIAL DE RECEPCIÓN", 12, 38);
 
   doc.setFont("helvetica", "normal");
   doc.setFontSize(7.5);
   doc.setTextColor(100, 116, 139);
-  doc.text(`Fecha y hora: ${fechaHoraStr}`, 12, 37.5);
-  doc.text(`Comprobante: ${numComprobante}`, 136, 37.5, { align: "right" });
+  doc.text(`Fecha y hora: ${fechaHoraStr}`, 12, 42.5);
+  doc.text(`Comprobante: ${numComprobante}`, 136, 42.5, { align: "right" });
 
-  // 4. Datos del declarante y predio
   const esJuridica = data.tipo_persona === "Jurídica";
   const titular = esJuridica ? (data.razon_social || "-") : (data.productor_fisica || "-");
   const cuit = esJuridica ? (data.cuit_empresa || "-") : (data.cuit_fisica || "-");
@@ -862,16 +896,15 @@ async function generarComprobanteResumen(data, numComprobante, fechaHoraStr) {
   const supSembrada = `${data.prod_sup_sembrada || 0} ha`;
   const campana = data.prod_campana || "2026/2027";
 
-  // TABLA 1: RECUADRO DESTACADO COMPROBANTE Y SUJETO (Estilo DEA)
   doc.autoTable({
-    startY: 41,
+    startY: 46,
     margin: { left: 12, right: 12 },
     tableWidth: 124,
     head: [["NÚMERO DE COMPROBANTE", "ESTADO DEL TRÁMITE"]],
     body: [[numComprobante, "REGISTRADO / EN TRÁMITE"]],
     theme: "plain",
     headStyles: {
-      fillColor: [30, 41, 59], // Azul pizarra oscuro estilo DEA
+      fillColor: [30, 41, 59],
       textColor: [255, 255, 255],
       fontStyle: "bold",
       fontSize: 8,
@@ -889,7 +922,6 @@ async function generarComprobanteResumen(data, numComprobante, fechaHoraStr) {
     tableLineWidth: 0.2,
   });
 
-  // TABLA 2: DETALLE GENERAL DE LA DECLARACIÓN JURADA
   const bodyDetalle = [
     ["Titular / Razón Social", titular],
     ["CUIT / CUIL", cuit],
@@ -932,7 +964,6 @@ async function generarComprobanteResumen(data, numComprobante, fechaHoraStr) {
     tableLineWidth: 0.2,
   });
 
-  // 5. Pie de validez y seguridad estilo DEA
   const yPie = doc.lastAutoTable.finalY + 6;
   doc.setFillColor(248, 250, 252);
   doc.setDrawColor(203, 213, 225);
@@ -952,13 +983,140 @@ async function generarComprobanteResumen(data, numComprobante, fechaHoraStr) {
   return doc;
 }
 
+/**
+ * 3.C. GENERADOR DE CERTIFICADO DE APROBACIÓN (A5) - PARA ARCHIVO EN DRIVE
+ */
+async function generarPdfAprobacion(data, numComprobante, fechaHoraStr) {
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({
+    orientation: "portrait",
+    unit: "mm",
+    format: "a5",
+    compress: true
+  });
+
+  if (bannerBase64Cached) {
+    doc.addImage(bannerBase64Cached, "JPEG", 12, 10, 124, 18);
+  }
+
+  doc.setDrawColor(203, 213, 225);
+  doc.setLineWidth(0.3);
+  doc.line(12, 32, 136, 32);
+
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(10.5);
+  doc.setTextColor(30, 41, 59);
+  doc.text("CERTIFICADO OFICIAL DE APROBACIÓN", 12, 38);
+
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(7.5);
+  doc.setTextColor(100, 116, 139);
+  doc.text(`Fecha y hora de emisión: ${fechaHoraStr}`, 12, 42.5);
+  doc.text(`Comprobante ref.: ${numComprobante}`, 136, 42.5, { align: "right" });
+
+  // Recuadro Verde Oficial: TRÁMITE APROBADO
+  doc.autoTable({
+    startY: 46,
+    margin: { left: 12, right: 12 },
+    tableWidth: 124,
+    head: [["RESOLUCIÓN DE CONCESIÓN / BENEFICIO CANON DE AGUA", "ESTADO"]],
+    body: [["CERTIFICACIÓN APROBADA - DECRETO LEY Nº 212/01", "TRÁMITE APROBADO"]],
+    theme: "plain",
+    headStyles: {
+      fillColor: [53, 111, 35], // #356F23 Verde institucional Corrientes
+      textColor: [255, 255, 255],
+      fontStyle: "bold",
+      fontSize: 8,
+      halign: "center",
+      cellPadding: 2.2,
+    },
+    styles: {
+      fontSize: 9,
+      halign: "center",
+      fontStyle: "bold",
+      textColor: [53, 111, 35],
+      cellPadding: 3,
+    },
+    tableLineColor: [187, 247, 208],
+    tableLineWidth: 0.3,
+  });
+
+  const esJuridica = data.tipo_persona === "Jurídica";
+  const titular = esJuridica ? (data.razon_social || "-") : (data.productor_fisica || "-");
+  const cuit = esJuridica ? (data.cuit_empresa || "-") : (data.cuit_fisica || "-");
+  const documento = esJuridica ? (data.cuil_declarante || "-") : (data.num_doc || "-");
+  const ubicacion = `${data.municipio || "-"}, Depto: ${data.departamento || "-"}`;
+  const supAprobada = `${data.prod_sup_total || 0} ha`;
+  const campana = data.prod_campana || "2026/2027";
+  const codIcaa = data.icaa_codigo_completo || "-";
+
+  const bodyDetalle = [
+    ["Titular / Razón Social", titular],
+    ["CUIT / CUIL", cuit],
+    ["Identificación / Documento", documento],
+    ["Ubicación del Establecimiento", ubicacion],
+    ["Superficie Arrocera Certificada", supAprobada],
+    ["Campaña Agrícola", campana],
+    ["Código ICAA Homologado", codIcaa]
+  ];
+
+  doc.autoTable({
+    startY: doc.lastAutoTable.finalY + 4,
+    margin: { left: 12, right: 12 },
+    tableWidth: 124,
+    head: [["CONCEPTO", "DETALLE DE APROBACIÓN"]],
+    body: bodyDetalle,
+    theme: "striped",
+    headStyles: {
+      fillColor: [30, 41, 59],
+      textColor: [255, 255, 255],
+      fontStyle: "bold",
+      fontSize: 7.5,
+      halign: "left",
+      cellPadding: 2,
+    },
+    styles: {
+      fontSize: 7.5,
+      textColor: [30, 41, 59],
+      cellPadding: 2,
+    },
+    columnStyles: {
+      0: { fontStyle: "bold", cellWidth: 50 },
+      1: { cellWidth: 74 }
+    },
+    alternateRowStyles: {
+      fillColor: [248, 250, 252],
+    },
+    tableLineColor: [203, 213, 225],
+    tableLineWidth: 0.2,
+  });
+
+  const yPie = doc.lastAutoTable.finalY + 6;
+  doc.setFillColor(248, 250, 252);
+  doc.setDrawColor(203, 213, 225);
+  doc.roundedRect(12, yPie, 124, 22, 1, 1, "FD");
+
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(7);
+  doc.setTextColor(30, 41, 59);
+  doc.text("CONSTANCIA DE HOMOLOGACIÓN - DIRECCIÓN DE ECONOMÍA AGRARIA", 15, yPie + 5);
+
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(6.5);
+  doc.setTextColor(100, 116, 139);
+  const textoLegal = "Se deja constancia de que la documentación y los datos declarados han sido verificados por el área técnica correspondiente, otorgándose la aprobación para la gestión de los beneficios sobre el canon de agua ante el ICAA.";
+  doc.text(textoLegal, 15, yPie + 9.5, { maxWidth: 118 });
+
+  return doc;
+}
+
 // ==============================================================================
 // 4. ENVÍO DEL FORMULARIO Y CONSUMO DE API APPS SCRIPT
 // ==============================================================================
 document.getElementById("arrozForm").addEventListener("submit", async (e) => {
   e.preventDefault();
 
-  // 1. Verificación global de todas las secciones antes de enviar
+  // 1. Verificación global de todas las secciones antes de enviar (Secciones 1 a 6)
   const secciones = [
     { sec: document.getElementById("sec-1"), badge: "badge-sec-1" },
     { sec: document.getElementById("sec-2"), badge: "badge-sec-2" },
@@ -975,8 +1133,16 @@ document.getElementById("arrozForm").addEventListener("submit", async (e) => {
     }
   });
 
+  // Verificación obligatoria de la Sección 7 (Mapa)
+  const inputCoordsLote = document.getElementById("coordenadas_lote");
+  const tieneLoteTrazado = inputCoordsLote && inputCoordsLote.value && inputCoordsLote.value.trim().length > 5;
+  if (!tieneLoteTrazado) {
+    hayErrores = true;
+    actualizarBadgeMapa();
+  }
+
   if (hayErrores) {
-    alert("Por favor revisá los campos señalados con error o incompletos antes de presentar la declaración.");
+    alert("Por favor revisá los campos señalados con error o incompletos. Recordá que marcar o cargar las coordenadas del lote en el mapa es obligatorio.");
     return;
   }
 
@@ -998,6 +1164,25 @@ document.getElementById("arrozForm").addEventListener("submit", async (e) => {
     if (!key.endsWith("[]")) {
       data[key] = val;
     }
+  }
+
+  // REGLA ESTRICTA ICAA: Concesión=1, Permiso=2 | Superficial=01, Subterráneo=02
+  const tipoDerecho = (data.icaa_tipo_derecho || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const fuenteAgua = (data.icaa_fuente_agua || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const numSolo = (data.icaa_num_expediente || "").replace(/\D/g, "").slice(0, 3);
+
+  let digitoTipo = "";
+  if (tipoDerecho === "concesion") digitoTipo = "1";
+  else if (tipoDerecho === "permiso") digitoTipo = "2";
+
+  let digitoFuente = "";
+  if (fuenteAgua === "superficial") digitoFuente = "01";
+  else if (fuenteAgua === "subterraneo") digitoFuente = "02";
+
+  if (digitoTipo && digitoFuente && numSolo.length > 0) {
+    data.icaa_codigo_completo = `${digitoTipo}${digitoFuente}${numSolo.padStart(3, "0")}`;
+  } else {
+    data.icaa_codigo_completo = "No hallado";
   }
 
   // 3. Generación de Comprobante oficial: 6 números + 1 letra (ej: 640771H)
@@ -1050,7 +1235,7 @@ document.getElementById("arrozForm").addEventListener("submit", async (e) => {
   const muni = data.municipio || "Municipio";
   const depto = data.departamento || "Depto";
 
-  // Estructura idéntica y simétrica para ambos PDFs:
+  // Nomenclatura simétrica oficial:
   // [TIPO]_[COMPROBANTE]_[TITULAR]_[DOC]_[MUNICIPIO]_[DEPTO]_[FECHA].pdf
   const titularSlug = formatearNombre(sujeto);
   const docSlug = sanitizar(documento);
@@ -1060,29 +1245,35 @@ document.getElementById("arrozForm").addEventListener("submit", async (e) => {
   const baseNombre = `${numComprobante}_${titularSlug}_${docSlug}_${muniSlug}_${deptoSlug}_${fechaHoyStr}`;
   const nombreArchivoDDJJ = `DDJJ_${baseNombre}.pdf`;
   const nombreArchivoComprobante = `COMPROBANTE_${baseNombre}.pdf`;
+  const nombreArchivoAprobacion = `APROBACION_${baseNombre}.pdf`;
 
-  // 4. Generación de AMBOS PDFs en memoria (Base64)
+  // 4. Generación ultra veloz en paralelo de los 3 PDFs
   let pdfBase64 = null;
-  if (typeof generarPdfEnMemoria === "function") {
-    try {
-      pdfBase64 = await generarPdfEnMemoria(data, numComprobante, fechaHoraStr);
-    } catch (err) {
-      console.warn("No se pudo generar el Base64 de la DDJJ:", err);
-    }
-  }
-
   let comprobantePdfBase64 = null;
+  let aprobacionPdfBase64 = null;
   let docComprobanteObj = null;
-  if (typeof generarComprobanteResumen === "function") {
-    try {
-      docComprobanteObj = await generarComprobanteResumen(data, numComprobante, fechaHoraStr);
-      if (docComprobanteObj) {
-        const dataUriComp = docComprobanteObj.output("datauristring");
-        comprobantePdfBase64 = dataUriComp.split(",")[1];
-      }
-    } catch (err) {
-      console.warn("No se pudo generar el Base64 del Comprobante:", err);
+
+  try {
+    const [ddjjRes, compDoc, aprobDoc] = await Promise.all([
+      typeof generarPdfEnMemoria === "function" ? generarPdfEnMemoria(data, numComprobante, fechaHoraStr) : null,
+      typeof generarComprobanteResumen === "function" ? generarComprobanteResumen(data, numComprobante, fechaHoraStr) : null,
+      typeof generarPdfAprobacion === "function" ? generarPdfAprobacion(data, numComprobante, fechaHoraStr) : null
+    ]);
+
+    pdfBase64 = ddjjRes;
+
+    if (compDoc) {
+      docComprobanteObj = compDoc;
+      const dataUriComp = compDoc.output("datauristring");
+      comprobantePdfBase64 = dataUriComp.split(",")[1];
     }
+
+    if (aprobDoc) {
+      const dataUriAprob = aprobDoc.output("datauristring");
+      aprobacionPdfBase64 = dataUriAprob.split(",")[1];
+    }
+  } catch (errPdf) {
+    console.warn("Error generando archivos PDF en memoria:", errPdf);
   }
 
   const payload = {
@@ -1090,7 +1281,9 @@ document.getElementById("arrozForm").addEventListener("submit", async (e) => {
     nombre_archivo_ddjj: nombreArchivoDDJJ,
     pdfBase64: pdfBase64,
     nombre_archivo_comprobante: nombreArchivoComprobante,
-    comprobantePdfBase64: comprobantePdfBase64
+    comprobantePdfBase64: comprobantePdfBase64,
+    nombre_archivo_aprobacion: nombreArchivoAprobacion,
+    aprobacionPdfBase64: aprobacionPdfBase64
   };
 
   // 5. Envío al backend de Google Apps Script
@@ -1109,9 +1302,17 @@ document.getElementById("arrozForm").addEventListener("submit", async (e) => {
     // --- PANTALLA DE ÉXITO ---
     form.style.display = "none";
 
-    // Ocultar caja de ayuda general usando su ID exacto
     const cajaAyudaGeneral = document.getElementById("boxDocAyudaGeneral");
     if (cajaAyudaGeneral) cajaAyudaGeneral.style.display = "none";
+
+    const lineaHeader = document.getElementById("lineaHeader");
+    if (lineaHeader) lineaHeader.style.display = "none";
+
+    const bloqueTituloHeader = document.getElementById("bloqueTituloHeader");
+    if (bloqueTituloHeader) bloqueTituloHeader.style.display = "none";
+
+    const seccionHeaderCard = document.querySelector(".seccion-header-card");
+    if (seccionHeaderCard) seccionHeaderCard.style.paddingBottom = "0px";
 
     const msg = document.getElementById("mensajeExito");
     const txtComp = document.getElementById("txtComprobante");
@@ -1161,7 +1362,6 @@ document.getElementById("arrozForm").addEventListener("submit", async (e) => {
           Descargar Comprobante
         `;
 
-        // Descarga directa con el nombre normalizado idéntico a Drive
         btnDescargar.onclick = () => {
           try {
             if (docComprobanteObj) {
@@ -1240,13 +1440,11 @@ function validarSeccion(sectionElement, badgeId) {
       }
     }
 
-    // Validador nativo de HTML5
     if (val && !input.checkValidity()) {
       tieneError = true;
       break;
     }
 
-    // Validación algorítmica de CUIT / CUIL
     if (input.classList.contains("input-cuit") && val) {
       const limpio = val.replace(/\D/g, "");
       if (limpio.length !== 11 || !validarAlgoritmoCUIT(limpio)) {
@@ -1255,20 +1453,17 @@ function validarSeccion(sectionElement, badgeId) {
       }
     }
 
-    // Validación según tipo de documento (DNI, LC, LE)
     if (input.id === "num_doc" && val) {
       const selectTipoDoc = document.getElementById("tipo_doc");
       const tipo = selectTipoDoc ? selectTipoDoc.value : "DNI";
       const numValor = parseInt(val, 10);
 
       if (tipo === "LC" || tipo === "LE") {
-        // LC y LE tienen entre 6 y 7 dígitos (máximo hasta 9.999.999)
         if (!/^\d{6,7}$/.test(val) || numValor >= 10000000) {
           tieneError = true;
           break;
         }
       } else {
-        // DNI tiene 7 u 8 dígitos
         if (!/^\d{7,8}$/.test(val)) {
           tieneError = true;
           break;
@@ -1276,7 +1471,6 @@ function validarSeccion(sectionElement, badgeId) {
       }
     }
 
-    // Validación de Correo Electrónico
     if (input.type === "email" && val) {
       if (!validarFormatoEmail(val)) {
         tieneError = true;
@@ -1284,7 +1478,6 @@ function validarSeccion(sectionElement, badgeId) {
       }
     }
 
-    // Validación de Teléfono
     if ((input.type === "tel" || input.name?.includes("telefono")) && val) {
       if (!validarFormatoTelefono(val)) {
         tieneError = true;
@@ -1292,7 +1485,6 @@ function validarSeccion(sectionElement, badgeId) {
       }
     }
 
-    // Validación estricta de Partida (Adrema): Prefijo + 6 dígitos + guion + [1|2|3]
     if (input.classList.contains("input-partida") && val) {
       if (!/^[A-ZÑ]\d\s\d{6}-[1-3]$/i.test(val)) {
         tieneError = true;
@@ -1300,7 +1492,6 @@ function validarSeccion(sectionElement, badgeId) {
       }
     }
 
-    // Validación estricta de RENSPA Corrientes (04.XXX.X.XXXXX/XX)
     if (input.id === "renspa" && val) {
       if (!/^04\.\d{3}\.\d{1}\.\d{5}\/\d{2}$/.test(val)) {
         tieneError = true;
@@ -1356,7 +1547,7 @@ function inicializarControlBadges() {
 }
 
 // ==============================================================================
-// SECCIÓN 6. LÓGICA DE CÓDIGO ICAA (6 DÍGITOS)
+// 6. LÓGICA DE CÓDIGO ICAA (6 DÍGITOS)
 // ==============================================================================
 const selIcaaTipo = document.getElementById("icaa_tipo_derecho");
 const selIcaaFuente = document.getElementById("icaa_fuente_agua");
@@ -1366,32 +1557,34 @@ const hiddenIcaaCodigo = document.getElementById("icaa_codigo_completo");
 function actualizarCodigoIcaa() {
   if (!inputIcaaNum) return;
 
-  // 1. Limitar solo números (máximo 3)
+  // 1. Limitar solo números (máximo 3 dígitos)
   let valNum = inputIcaaNum.value.replace(/\D/g, "").slice(0, 3);
 
-  // 2. Si tiene contenido, rellenar con ceros a 3 dígitos (ej: 1 -> 001, 52 -> 052)
+  // 2. Si tiene contenido, rellenar con ceros a 3 dígitos (ej: 24 -> 024)
   if (valNum.length > 0) {
     valNum = valNum.padStart(3, "0");
   }
   inputIcaaNum.value = valNum;
 
-  // 3. Obtener códigos de los desplegables
-  const tipoVal = selIcaaTipo ? selIcaaTipo.value : "";
-  const fuenteVal = selIcaaFuente ? selIcaaFuente.value : "";
+  // 3. Normalizar valores para evitar fallos por tildes o mayúsculas
+  const tipoVal = selIcaaTipo ? selIcaaTipo.value.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "") : "";
+  const fuenteVal = selIcaaFuente ? selIcaaFuente.value.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "") : "";
 
+  // Concesión = 1 | Permiso = 2
   let codTipo = "";
-  if (tipoVal === "Concesión") codTipo = "1";
-  else if (tipoVal === "Permiso") codTipo = "2";
+  if (tipoVal === "concesion") codTipo = "1";
+  else if (tipoVal === "permiso") codTipo = "2";
 
+  // Superficial = 01 | Subterráneo = 02
   let codFuente = "";
-  if (fuenteVal === "Superficial") codFuente = "01";
-  else if (fuenteVal === "Subterráneo") codFuente = "02";
+  if (fuenteVal === "superficial") codFuente = "01";
+  else if (fuenteVal === "subterraneo") codFuente = "02";
 
-  // 4. Si están los 3 datos listos, armamos el código de 6 dígitos
+  // 4. Si están los 3 datos listos genera los 6 dígitos exactos. Si falta el número, pone "No hallado"
   if (codTipo && codFuente && valNum.length === 3) {
     if (hiddenIcaaCodigo) hiddenIcaaCodigo.value = `${codTipo}${codFuente}${valNum}`;
   } else {
-    if (hiddenIcaaCodigo) hiddenIcaaCodigo.value = "";
+    if (hiddenIcaaCodigo) hiddenIcaaCodigo.value = "No hallado";
   }
 
   // Revalidar el badge de la sección 6
@@ -1401,10 +1594,8 @@ function actualizarCodigoIcaa() {
   }
 }
 
-// Al salir del campo (blur), aplica los ceros automáticos
 if (inputIcaaNum) {
   inputIcaaNum.addEventListener("blur", actualizarCodigoIcaa);
-  // Al tipear, solo permitir dígitos numéricos
   inputIcaaNum.addEventListener("input", (e) => {
     e.target.value = e.target.value.replace(/\D/g, "").slice(0, 3);
   });
@@ -1413,7 +1604,6 @@ if (inputIcaaNum) {
 if (selIcaaTipo) selIcaaTipo.addEventListener("change", actualizarCodigoIcaa);
 if (selIcaaFuente) selIcaaFuente.addEventListener("change", actualizarCodigoIcaa);
 
-// Acordeón de ayuda de Sección 6
 const btnToggleDocAyudaIcaa = document.getElementById("btnToggleDocAyudaIcaa");
 const contenidoDocAyudaIcaa = document.getElementById("contenidoDocAyudaIcaa");
 const flechaAyudaIcaa = document.getElementById("flechaAyudaIcaa");
@@ -1429,292 +1619,72 @@ if (btnToggleDocAyudaIcaa && contenidoDocAyudaIcaa) {
 // 7. BASE DE DATOS GEOGRÁFICA Y CASCADA DINÁMICA DE DOMICILIO
 // ==============================================================================
 const PAISES_MUNDO = [
-  "Afganistán",
-  "Albania",
-  "Alemania",
-  "Andorra",
-  "Angola",
-  "Antigua y Barbuda",
-  "Arabia Saudita",
-  "Argelia",
-  "Argentina",
-  "Armenia",
-  "Australia",
-  "Austria",
-  "Azerbaiyán",
-  "Bahamas",
-  "Bangladés",
-  "Barbados",
-  "Baréin",
-  "Bélgica",
-  "Belice",
-  "Benín",
-  "Bielorrusia",
-  "Birmania",
-  "Bolivia",
-  "Bosnia y Herzegovina",
-  "Botsuana",
-  "Brasil",
-  "Brunéi",
-  "Bulgaria",
-  "Burkina Faso",
-  "Burundi",
-  "Bután",
-  "Cabo Verde",
-  "Camboya",
-  "Camerún",
-  "Canadá",
-  "Catar",
-  "Chad",
-  "Chile",
-  "China",
-  "Chipre",
-  "Colombia",
-  "Comoras",
-  "Corea del Norte",
-  "Corea del Sur",
-  "Costa de Marfil",
-  "Costa Rica",
-  "Croacia",
-  "Cuba",
-  "Dinamarca",
-  "Dominica",
-  "Ecuador",
-  "Egipto",
-  "El Salvador",
-  "Emiratos Árabes Unidos",
-  "Eritrea",
-  "Eslovaquia",
-  "Eslovenia",
-  "España",
-  "Estados Unidos",
-  "Estonia",
-  "Esuatini",
-  "Etiopía",
-  "Filipinas",
-  "Finlandia",
-  "Fiyi",
-  "Francia",
-  "Gabón",
-  "Gambia",
-  "Georgia",
-  "Ghana",
-  "Granada",
-  "Grecia",
-  "Guatemala",
-  "Guinea",
-  "Guinea-Bisáu",
-  "Guinea Ecuatorial",
-  "Guyana",
-  "Haití",
-  "Honduras",
-  "Hungría",
-  "India",
-  "Indonesia",
-  "Irak",
-  "Irán",
-  "Irlanda",
-  "Islandia",
-  "Islas Marshall",
-  "Islas Salomón",
-  "Israel",
-  "Italia",
-  "Jamaica",
-  "Japón",
-  "Jordania",
-  "Kazajistán",
-  "Kenia",
-  "Kirguistán",
-  "Kiribati",
-  "Kuwait",
-  "Laos",
-  "Lesoto",
-  "Letonia",
-  "Líbano",
-  "Liberia",
-  "Libia",
-  "Liechtenstein",
-  "Lituania",
-  "Luxemburgo",
-  "Macedonia del Norte",
-  "Madagascar",
-  "Malasia",
-  "Malaui",
-  "Maldivas",
-  "Malí",
-  "Malta",
-  "Marruecos",
-  "Mauricio",
-  "Mauritania",
-  "México",
-  "Micronesia",
-  "Moldavia",
-  "Mónaco",
-  "Mongolia",
-  "Montenegro",
-  "Mozambique",
-  "Namibia",
-  "Nauru",
-  "Nepal",
-  "Nicaragua",
-  "Níger",
-  "Nigeria",
-  "Noruega",
-  "Nueva Zelanda",
-  "Omán",
-  "Países Bajos",
-  "Pakistán",
-  "Palaos",
-  "Panamá",
-  "Papúa Nueva Guinea",
-  "Paraguay",
-  "Perú",
-  "Polonia",
-  "Portugal",
-  "Reino Unido",
-  "República Centroafricana",
-  "República Checa",
-  "República del Congo",
-  "República Democrática del Congo",
-  "República Dominicana",
-  "Ruanda",
-  "Rumania",
-  "Rusia",
-  "Samoa",
-  "San Cristóbal y Nieves",
-  "San Marino",
-  "San Vicente y las Granadinas",
-  "Santa Lucía",
-  "Santo Tomé y Príncipe",
-  "Senegal",
-  "Serbia",
-  "Seychelles",
-  "Sierra Leona",
-  "Singapur",
-  "Siria",
-  "Somalia",
-  "Sri Lanka",
-  "Sudáfrica",
-  "Sudán",
-  "Sudán del Sur",
-  "Suecia",
-  "Suiza",
-  "Surinam",
-  "Tailandia",
-  "Tanzania",
-  "Tayikistán",
-  "Timor Oriental",
-  "Togo",
-  "Tonga",
-  "Trinidad y Tobago",
-  "Túnez",
-  "Turkmenistán",
-  "Turquía",
-  "Tuvalu",
-  "Ucrania",
-  "Uganda",
-  "Uruguay",
-  "Uzbekistán",
-  "Vanuatu",
-  "Vaticano",
-  "Venezuela",
-  "Vietnam",
-  "Yemen",
-  "Yibuti",
-  "Zambia",
-  "Zimbabue",
+  "Afganistán", "Albania", "Alemania", "Andorra", "Angola", "Antigua y Barbuda",
+  "Arabia Saudita", "Argelia", "Argentina", "Armenia", "Australia", "Austria",
+  "Azerbaiyán", "Bahamas", "Bangladés", "Barbados", "Baréin", "Bélgica", "Belice",
+  "Benín", "Bielorrusia", "Birmania", "Bolivia", "Bosnia y Herzegovina", "Botsuana",
+  "Brasil", "Brunéi", "Bulgaria", "Burkina Faso", "Burundi", "Bután", "Cabo Verde",
+  "Camboya", "Camerún", "Canadá", "Catar", "Chad", "Chile", "China", "Chipre",
+  "Colombia", "Comoras", "Corea del Norte", "Corea del Sur", "Costa de Marfil",
+  "Costa Rica", "Croacia", "Cuba", "Dinamarca", "Dominica", "Ecuador", "Egipto",
+  "El Salvador", "Emiratos Árabes Unidos", "Eritrea", "Eslovaquia", "Eslovenia",
+  "España", "Estados Unidos", "Estonia", "Esuatini", "Etiopía", "Filipinas",
+  "Finlandia", "Fiyi", "Francia", "Gabón", "Gambia", "Georgia", "Ghana", "Granada",
+  "Grecia", "Guatemala", "Guinea", "Guinea-Bisáu", "Guinea Ecuatorial", "Guyana",
+  "Haití", "Honduras", "Hungría", "India", "Indonesia", "Irak", "Irán", "Irlanda",
+  "Islandia", "Islas Marshall", "Islas Salomón", "Israel", "Italia", "Jamaica",
+  "Japón", "Jordania", "Kazajistán", "Kenia", "Kirguistán", "Kiribati", "Kuwait",
+  "Laos", "Lesoto", "Letonia", "Líbano", "Liberia", "Libia", "Liechtenstein",
+  "Lituania", "Luxemburgo", "Macedonia del Norte", "Madagascar", "Malasia",
+  "Malaui", "Maldivas", "Malí", "Malta", "Marruecos", "Mauricio", "Mauritania",
+  "México", "Micronesia", "Moldavia", "Mónaco", "Mongolia", "Montenegro",
+  "Mozambique", "Namibia", "Nauru", "Nepal", "Nicaragua", "Níger", "Nigeria",
+  "Noruega", "Nueva Zelanda", "Omán", "Países Bajos", "Pakistán", "Palaos",
+  "Panamá", "Papúa Nueva Guinea", "Paraguay", "Perú", "Polonia", "Portugal",
+  "Reino Unido", "República Centroafricana", "República Checa",
+  "República del Congo", "República Democrática del Congo", "República Dominicana",
+  "Ruanda", "Rumania", "Rusia", "Samoa", "San Cristóbal y Nieves", "San Marino",
+  "San Vicente y las Granadinas", "Santa Lucía", "Santo Tomé y Príncipe", "Senegal",
+  "Serbia", "Seychelles", "Sierra Leona", "Singapur", "Siria", "Somalia",
+  "Sri Lanka", "Sudáfrica", "Sudán", "Sudán del Sur", "Suecia", "Suiza", "Surinam",
+  "Tailandia", "Tanzania", "Tayikistán", "Timor Oriental", "Togo", "Tonga",
+  "Trinidad y Tobago", "Túnez", "Turkmenistán", "Turquía", "Tuvalu", "Ucrania",
+  "Uganda", "Uruguay", "Uzbekistán", "Vanuatu", "Vaticano", "Venezuela",
+  "Vietnam", "Yemen", "Yibuti", "Zambia", "Zimbabue",
 ];
 
 const PROVINCIAS_ARG = [
-  "Buenos Aires",
-  "Ciudad Autónoma de Buenos Aires",
-  "Catamarca",
-  "Chaco",
-  "Chubut",
-  "Córdoba",
-  "Corrientes",
-  "Entre Ríos",
-  "Formosa",
-  "Jujuy",
-  "La Pampa",
-  "La Rioja",
-  "Mendoza",
-  "Misiones",
-  "Neuquén",
-  "Río Negro",
-  "Salta",
-  "San Juan",
-  "San Luis",
-  "Santa Cruz",
-  "Santa Fe",
-  "Santiago del Estero",
-  "Tierra del Fuego",
-  "Tucumán",
+  "Buenos Aires", "Ciudad Autónoma de Buenos Aires", "Catamarca", "Chaco",
+  "Chubut", "Córdoba", "Corrientes", "Entre Ríos", "Formosa", "Jujuy",
+  "La Pampa", "La Rioja", "Mendoza", "Misiones", "Neuquén", "Río Negro",
+  "Salta", "San Juan", "San Luis", "Santa Cruz", "Santa Fe",
+  "Santiago del Estero", "Tierra del Fuego", "Tucumán",
 ];
 
 const DEPTOS_Y_MUNICIPIOS_CORRIENTES = {
   "Bella Vista": ["Bella Vista", "Tres de Abril"],
   "Berón de Astrada": ["Berón de Astrada"],
   Capital: ["Corrientes", "Riachuelo"],
-  Concepción: [
-    "Concepción del Yaguareté Corá",
-    "Santa Rosa",
-    "Tabay",
-    "Tatacuá",
-  ],
+  Concepción: ["Concepción del Yaguareté Corá", "Santa Rosa", "Tabay", "Tatacuá"],
   "Curuzú Cuatiá": ["Cazadores Correntinos", "Curuzú Cuatiá", "Perugorría"],
   Empedrado: ["El Sombrero", "Empedrado", "Manuel Derqui"],
   Esquina: ["Esquina", "Malvinas", "Pueblo Libertador"],
   "General Alvear": ["Alvear", "Torrent"],
-  "General Paz": [
-    "Caá Catí",
-    "Itá Ibaté",
-    "Lomas de Vallejos",
-    "Palmar Grande",
-  ],
+  "General Paz": ["Caá Catí", "Itá Ibaté", "Lomas de Vallejos", "Palmar Grande"],
   Goya: ["Colonia Carolina", "Goya", "San Isidro"],
   Itatí: ["Itatí", "Ramada Paso"],
-  Ituzaingó: [
-    "Colonia Liebig",
-    "Ituzaingó",
-    "San Antonio de Apipé",
-    "San Carlos",
-    "Villa Olivari",
-  ],
-  Lavalle: [
-    "Cecilio Echavarría",
-    "Cruz de los Milagros",
-    "Gobernador Martínez",
-    "Lavalle",
-    "Santa Lucía",
-    "Yataytí Calle",
-  ],
+  Ituzaingó: ["Colonia Liebig", "Ituzaingó", "San Antonio de Apipé", "San Carlos", "Villa Olivari"],
+  Lavalle: ["Cecilio Echavarría", "Cruz de los Milagros", "Gobernador Martínez", "Lavalle", "Santa Lucía", "Yataytí Calle"],
   Mburucuyá: ["Mburucuyá"],
   Mercedes: ["Felipe Yofré", "Mariano I. Loza", "Mercedes"],
-  "Monte Caseros": [
-    "Colonia Libertad",
-    "Juan Pujol",
-    "Mocoretá",
-    "Monte Caseros",
-  ],
-  "Paso de los Libres": [
-    "Bonpland",
-    "Parada Pucheta",
-    "Paso de los Libres",
-    "Tapebicuá",
-  ],
+  "Monte Caseros": ["Colonia Libertad", "Juan Pujol", "Mocoretá", "Monte Caseros"],
+  "Paso de los Libres": ["Bonpland", "Parada Pucheta", "Paso de los Libres", "Tapebicuá"],
   Saladas: ["Pago de los Deseos", "Saladas", "San Lorenzo"],
   "San Cosme": ["Paso de la Patria", "San Cosme", "Santa Ana de los Guácaras"],
   "San Luis del Palmar": ["Herlitzka", "San Luis del Palmar"],
   "San Martín": ["Colonia Carlos Pellegrini", "Guaviraví", "La Cruz", "Yapeyú"],
   "San Miguel": ["El Caimán", "Loreto", "San Miguel"],
-  "San Roque": [
-    "9 de Julio",
-    "Chavarría",
-    "Colonia Pando",
-    "Mantilla",
-    "San Roque",
-  ],
+  "San Roque": ["9 de Julio", "Chavarría", "Colonia Pando", "Mantilla", "San Roque"],
   "Santo Tomé": ["Garaví", "Garruchos", "Gobernador Virasoro", "Santo Tomé"],
   Sauce: ["Sauce"],
 };
@@ -1723,7 +1693,6 @@ function inicializarCascadaDomicilio() {
   const selectPais = document.getElementById("domicilio_pais");
   if (!selectPais) return;
 
-  // 1. Poblar países con Argentina preseleccionada
   selectPais.innerHTML = "";
   PAISES_MUNDO.sort((a, b) => a.localeCompare("es")).forEach((pais) => {
     const opt = document.createElement("option");
@@ -1829,7 +1798,7 @@ function inicializarCascadaDomicilio() {
 }
 
 // ==============================================================================
-// MAPEO OFICIAL CATASTRAL: DEPARTAMENTO + MUNICIPIO -> CÓDIGO DE PARTIDA
+// MAPEOS OFICIALES: CATASTRO Y RENSPA SENASA CORRIENTES
 // ==============================================================================
 const CODIGOS_CATASTRO_CORRIENTES = {
   Alvear: { Alvear: "T2", Torrent: "T6", "Estación Torrent": "T6" },
@@ -1837,118 +1806,36 @@ const CODIGOS_CATASTRO_CORRIENTES = {
   "Bella Vista": { "Bella Vista": "B1", "Tres de Abril": "B2" },
   "Berón de Astrada": { "Berón de Astrada": "C1" },
   Capital: { Capital: "A1", Corrientes: "A1", Riachuelo: "A2" },
-  Concepción: {
-    "Concepción del Yaguareté Corá": "D1",
-    Concepción: "D1",
-    Tabay: "D2",
-    "Santa Rosa": "D3",
-    Tatacuá: "D4",
-  },
+  Concepción: { "Concepción del Yaguareté Corá": "D1", Concepción: "D1", Tabay: "D2", "Santa Rosa": "D3", Tatacuá: "D4" },
   "Curuzú Cuatiá": { "Curuzú Cuatiá": "E1", Perugorría: "E2" },
   Empedrado: { Empedrado: "F1", "El Sombrero": "F2", "Manuel Derqui": "F1" },
   Esquina: { Esquina: "G1", "Pueblo Libertador": "G2", Malvinas: "G1" },
-  "General Paz": {
-    "Caá Catí": "H1",
-    "Itá Ibaté": "H2",
-    "Lomas de Vallejos": "H3",
-    "Palmar Grande": "H4",
-  },
+  "General Paz": { "Caá Catí": "H1", "Itá Ibaté": "H2", "Lomas de Vallejos": "H3", "Palmar Grande": "H4" },
   Goya: { Goya: "I1", "Colonia Carolina": "I2", "San Isidro": "I3" },
   Itatí: { Itatí: "J1", "Ramada Paso": "J2" },
-  Ituzaingó: {
-    Ituzaingó: "K1",
-    "San Carlos": "K2",
-    "Colonia Liebig": "K3",
-    "Villa Olivari": "K5",
-    "Colonia San Antonio": "K6",
-    "San Antonio de Apipé": "K6",
-  },
-  Lavalle: {
-    "Santa Lucía": "L1",
-    "Gobernador Martínez": "L2",
-    Lavalle: "L4",
-    "Cruz de los Milagros": "L5",
-    "Yataytí Calle": "L7",
-    "Cecilio Echavarría": "L4",
-  },
+  Ituzaingó: { Ituzaingó: "K1", "San Carlos": "K2", "Colonia Liebig": "K3", "Villa Olivari": "K5", "Colonia San Antonio": "K6", "San Antonio de Apipé": "K6" },
+  Lavalle: { "Santa Lucía": "L1", "Gobernador Martínez": "L2", Lavalle: "L4", "Cruz de los Milagros": "L5", "Yataytí Calle": "L7", "Cecilio Echavarría": "L4" },
   Mburucuyá: { Mburucuyá: "M1" },
   Mercedes: { Mercedes: "N1", "Felipe Yofré": "N2", "Mariano I. Loza": "N3" },
-  "Monte Caseros": {
-    "Monte Caseros": "O1",
-    Mocoretá: "O2",
-    "Colonia Libertad": "O3",
-    "Juan Pujol": "O4",
-  },
-  "Paso de los Libres": {
-    "Paso de los Libres": "P1",
-    Bonpland: "P3",
-    "Parada Pucheta": "P4",
-    Tapebicuá: "P5",
-  },
+  "Monte Caseros": { "Monte Caseros": "O1", Mocoretá: "O2", "Colonia Libertad": "O3", "Juan Pujol": "O4" },
+  "Paso de los Libres": { "Paso de los Libres": "P1", Bonpland: "P3", "Parada Pucheta": "P4", Tapebicuá: "P5" },
   Saladas: { Saladas: "Q1", "San Lorenzo": "Q2", "Pago de los Deseos": "Q3" },
-  "San Cosme": {
-    "San Cosme": "R1",
-    "Santa Ana de los Guácaras": "R2",
-    "Santa Ana": "R2",
-    "Paso de la Patria": "R3",
-  },
+  "San Cosme": { "San Cosme": "R1", "Santa Ana de los Guácaras": "R2", "Santa Ana": "R2", "Paso de la Patria": "R3" },
   "San Luis del Palmar": { "San Luis del Palmar": "S1", Herlitzka: "S2" },
-  "San Martín": {
-    "La Cruz": "T1",
-    Yapeyú: "T3",
-    "Colonia Carlos Pellegrini": "T4",
-    "Cnia. Carlos Pellegrini": "T4",
-    Guaviraví: "T5",
-  },
+  "San Martín": { "La Cruz": "T1", Yapeyú: "T3", "Colonia Carlos Pellegrini": "T4", "Cnia. Carlos Pellegrini": "T4", Guaviraví: "T5" },
   "San Miguel": { "San Miguel": "U1", Loreto: "U2", "El Caimán": "U1" },
-  "San Roque": {
-    Chavarría: "V1",
-    "9 de Julio": "V2",
-    "San Roque": "V3",
-    Mantilla: "V4",
-    "Pedro R. Fernandez": "V4",
-    "Colonia Pando": "V5",
-  },
-  "Santo Tomé": {
-    "Santo Tomé": "W1",
-    Garruchos: "W2",
-    Garaví: "W2",
-    "Gobernador Virasoro": "W3",
-    "Jose R. Gomez": "W4",
-  },
+  "San Roque": { Chavarría: "V1", "9 de Julio": "V2", "San Roque": "V3", Mantilla: "V4", "Pedro R. Fernandez": "V4", "Colonia Pando": "V5" },
+  "Santo Tomé": { "Santo Tomé": "W1", Garruchos: "W2", Garaví: "W2", "Gobernador Virasoro": "W3", "Jose R. Gomez": "W4" },
   Sauce: { Sauce: "X1" },
 };
 
-// ==============================================================================
-// MAPEO OFICIAL SENASA RENSPA: DEPARTAMENTO -> CÓDIGO (04-XXX)
-// ==============================================================================
 const CODIGOS_RENSPA_CORRIENTES = {
-  "Bella Vista": "001",
-  "Berón de Astrada": "002",
-  Capital: "003",
-  Concepción: "004",
-  "Curuzú Cuatiá": "005",
-  Empedrado: "006",
-  Esquina: "007",
-  "General Alvear": "008",
-  Alvear: "008",
-  "General Paz": "009",
-  Goya: "010",
-  Itatí: "011",
-  Ituzaingó: "012",
-  Lavalle: "013",
-  Mburucuyá: "014",
-  Mercedes: "015",
-  "Monte Caseros": "016",
-  "Paso de los Libres": "017",
-  Saladas: "018",
-  "San Cosme": "019",
-  "San Luis del Palmar": "020",
-  "San Martín": "021",
-  "San Miguel": "022",
-  "San Roque": "023",
-  "Santo Tomé": "024",
-  Sauce: "025",
+  "Bella Vista": "001", "Berón de Astrada": "002", Capital: "003", Concepción: "004",
+  "Curuzú Cuatiá": "005", Empedrado: "006", Esquina: "007", "General Alvear": "008",
+  Alvear: "008", "General Paz": "009", Goya: "010", Itatí: "011", Ituzaingó: "012",
+  Lavalle: "013", Mburucuyá: "014", Mercedes: "015", "Monte Caseros": "016",
+  "Paso de los Libres": "017", Saladas: "018", "San Cosme": "019", "San Luis del Palmar": "020",
+  "San Martín": "021", "San Miguel": "022", "San Roque": "023", "Santo Tomé": "024", Sauce: "025",
 };
 
 // ==============================================================================
@@ -1961,7 +1848,6 @@ function inicializarPredioYTenencia() {
   const btnAgregar = document.getElementById("btnAgregarPartida");
   const inputRenspa = document.getElementById("renspa");
 
-  // Obtiene el prefijo oficial Adrema (ej: "Q1") según depto y municipio
   function obtenerPrefijoActual() {
     const depto = selDepto ? selDepto.value : "";
     const muni = selMuni ? selMuni.value : "";
@@ -1976,16 +1862,6 @@ function inicializarPredioYTenencia() {
     return "";
   }
 
-  // Obtiene el prefijo oficial SENASA (ej: "04.004.") según el departamento
-  function obtenerPrefijoRenspaActual() {
-    const depto = selDepto ? selDepto.value : "";
-    if (depto && CODIGOS_RENSPA_CORRIENTES[depto]) {
-      return `04.${CODIGOS_RENSPA_CORRIENTES[depto]}.`;
-    }
-    return "";
-  }
-
-  // Aplica la máscara estricta: [Prefijo] [6 dígitos]-[1|2|3]
   function aplicarMascaraPartida(input) {
     input.setAttribute("maxlength", "11");
     input.setAttribute("placeholder", "Ej: Q1 242432-1");
@@ -2041,7 +1917,6 @@ function inicializarPredioYTenencia() {
     });
   }
 
-  // Actualiza los inputs de partida existentes cuando cambia el municipio o depto
   function actualizarPrefijoEnPartidas() {
     const prefijo = obtenerPrefijoActual();
     if (!prefijo) return;
@@ -2066,11 +1941,9 @@ function inicializarPredioYTenencia() {
       validarSeccion(sec4, "badge-sec-4");
   }
 
-  // Formateador estricto para RENSPA (04.XXX.X.XXXXX/XX)
   function formatearRenspa(valorNumerico, codigoDepto) {
     let num = valorNumerico.replace(/\D/g, "");
 
-    // Si hay código de depto seleccionado, forzamos que arranque con 04 + código
     if (codigoDepto) {
       const prefijoFijo = "04" + codigoDepto;
       if (num.startsWith(prefijoFijo)) {
@@ -2095,7 +1968,6 @@ function inicializarPredioYTenencia() {
     return res;
   }
 
-  // Actualiza el RENSPA al cambiar el departamento sin romper ni agregar dígitos
   function actualizarPrefijoRenspa() {
     if (!inputRenspa) return;
     const depto = selDepto ? selDepto.value : "";
@@ -2103,10 +1975,8 @@ function inicializarPredioYTenencia() {
     if (!codigoDepto) return;
 
     let v = inputRenspa.value.replace(/\D/g, "");
-    // Si ya tenía números ingresados más allá del prefijo (más de 5 dígitos), conservamos solo el resto
     let resto = v.length > 5 ? v.slice(5) : "";
 
-    // Si no había resto, que quede exactamente "04.XXX." para que el productor empiece a tipear
     if (!resto) {
       inputRenspa.value = `04.${codigoDepto}.`;
     } else {
@@ -2121,7 +1991,6 @@ function inicializarPredioYTenencia() {
       validarSeccion(sec4, "badge-sec-4");
   }
 
-  // Máscara automática y validación de formato para RENSPA
   if (inputRenspa) {
     inputRenspa.setAttribute("maxlength", "17");
     inputRenspa.setAttribute("placeholder", "04.000.0.00000/00");
@@ -2136,7 +2005,6 @@ function inicializarPredioYTenencia() {
 
       let formateado = formatearRenspa(e.target.value, codigoDepto);
 
-      // Si solo tiene el prefijo de 5 números (04XXX), le agregamos el punto al final para comodidad
       if (codigoDepto && formateado === `04.${codigoDepto}`) {
         formateado = `04.${codigoDepto}.`;
       }
@@ -2149,13 +2017,11 @@ function inicializarPredioYTenencia() {
     });
   }
 
-  // Inicializar máscara en la primera fila de partida
   const primerInputPartida = document.querySelector(".input-partida");
   if (primerInputPartida) {
     aplicarMascaraPartida(primerInputPartida);
   }
 
-  // Cascada de Departamento y Municipio del Predio
   if (
     selDepto &&
     selMuni &&
@@ -2203,7 +2069,6 @@ function inicializarPredioYTenencia() {
     });
   }
 
-  // Manejo dinámico de Partidas y Tenencia con etiqueta (Adrema)
   if (btnAgregar && contenedorPartidas) {
     const opcionesTenenciaHTML = `
       <option value="">Seleccionar...</option>
@@ -2294,7 +2159,6 @@ function inicializarPredioYTenencia() {
 // 9. RESTRICCIONES Y VALIDACIONES SEMÁNTICAS GLOBALES
 // ==============================================================================
 
-// Algoritmo oficial AFIP Módulo 11 para CUIT/CUIL
 function validarAlgoritmoCUIT(cuitLimpio) {
   if (!/^\d{11}$/.test(cuitLimpio)) return false;
 
@@ -2315,19 +2179,16 @@ function validarAlgoritmoCUIT(cuitLimpio) {
   return digitoCalculado === parseInt(cuitLimpio.charAt(10), 10);
 }
 
-// Validación de Correo Electrónico
 function validarFormatoEmail(email) {
   const re = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
   return re.test(String(email).toLowerCase().trim());
 }
 
-// Validación de Teléfono (Argentina)
 function validarFormatoTelefono(tel) {
   const soloNumeros = tel.replace(/\D/g, "");
   return soloNumeros.length >= 8 && soloNumeros.length <= 13;
 }
 
-// Inicialización de restricciones y filtros en tiempo real
 function inicializarRestriccionesCampos() {
   const inputsDni = document.querySelectorAll("#num_doc, [name='num_doc']");
   const inputsTelefono = document.querySelectorAll(
@@ -2340,7 +2201,6 @@ function inicializarRestriccionesCampos() {
     "input[type='number'], .input-superficie, #sup_arroz, #sup_sembrada, #sup_regada",
   );
 
-  // Documento: Solo números (7 u 8 dígitos para DNI, hasta 7 para LC/LE)
   inputsDni.forEach((input) => {
     input.setAttribute("inputmode", "numeric");
     input.addEventListener("input", (e) => {
@@ -2353,7 +2213,6 @@ function inicializarRestriccionesCampos() {
     });
   });
 
-  // Teléfonos: Solo dígitos, espacios, guiones y '+' al comienzo
   inputsTelefono.forEach((input) => {
     input.setAttribute("maxlength", "18");
     input.setAttribute("inputmode", "tel");
@@ -2365,7 +2224,6 @@ function inicializarRestriccionesCampos() {
     });
   });
 
-  // Nombres y Razón Social: Bloqueo de caracteres numéricos o símbolos extraños no corporativos
   inputsTextoNombre.forEach((input) => {
     input.addEventListener("input", (e) => {
       e.target.value = e.target.value.replace(
@@ -2375,7 +2233,6 @@ function inicializarRestriccionesCampos() {
     });
   });
 
-  // Superficies y Hectáreas: Previene números negativos
   inputsSuperficie.forEach((input) => {
     input.addEventListener("input", (e) => {
       if (parseFloat(e.target.value) < 0) {

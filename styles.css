@@ -317,6 +317,12 @@ body {
   margin-bottom: 10px;
 }
 
+#mensajeExito h3 {
+  color: var(--text-main);
+  font-size: 1.2rem;
+  margin-bottom: 10px;
+}
+
 /* ==============================================================================
    ACORDEÓN DE AYUDA: DOCUMENTACIÓN A MANO
    ============================================================================== */
@@ -685,6 +691,21 @@ body {
 
 .btn-quitar-map:hover {
   background: #fef2f2;
+}
+
+/* ==============================================================================
+   OTROS
+   ============================================================================== */
+
+/* Campo de solo lectura / bloqueado */
+.input-bloqueado,
+input[readonly] {
+  background-color: #f1f5f9 !important;
+  color: #475569 !important;
+  cursor: not-allowed;
+  border-color: #cbd5e1 !important;
+  font-weight: 600;
+  user-select: none;
 }
 
 /* ==============================================================================

@@ -30,12 +30,14 @@
             class="logo-ministerio-oficial">
         </div>
 
-        <h1 class="titulo-declaracion">DECLARACIÓN JURADA</h1>
-        <p class="subtitulo-ley">
-          CERTIFICACIÓN DE EMPRENDIMIENTOS ARROCEROS DE CORRIENTES. <br>
-          PERCEPCIÓN DEL CANON DE AGUA DECRETO LEY Nº 212/01
-        </p>
-        <div class="linea-separadora-header"></div>
+        <div id="bloqueTituloHeader">
+          <h1 class="titulo-declaracion">DECLARACIÓN JURADA</h1>
+          <p class="subtitulo-ley">
+            CERTIFICACIÓN DE EMPRENDIMIENTOS ARROCEROS DE CORRIENTES. <br>
+            PERCEPCIÓN DEL CANON DE AGUA DECRETO LEY Nº 212/01
+          </p>
+        </div>
+        <div class="linea-separadora-header" id="lineaHeader"></div>
       </header>
 
       <!-- Acordeón de Ayuda General del Formulario -->
@@ -52,6 +54,12 @@
         </div>
 
         <div class="box-help-content" id="contenidoDocAyudaGeneral">
+          <div class="help-item">
+            <strong>Alcance de la declaración jurada</strong>
+            <p>La declaración jurada es por predio arrocero o establecimiento. En caso de poseer más de una, cargar otro
+              formulario.</p>
+          </div>
+
           <div class="help-item">
             <strong>Carácter formal del trámite</strong>
             <p>Esta presentación posee carácter de declaración jurada oficial según Decreto Ley Nº 212/01 para la
@@ -77,10 +85,10 @@
     <!-- Pantalla de confirmación de éxito -->
     <div id="mensajeExito">
       <h2>¡Declaración Jurada Presentada con Éxito!</h2>
+      <h3>DECLARACIÓN JURADA EN REVISIÓN, CUANDO SE APRUEBE LE ENVIAREMOS UNA CERTIFICACIÓN.</h3>
       <p id="txtComprobante" style="margin: 12px 0; font-size: 1.1rem; font-weight: 700; color: var(--text-main);"></p>
       <p style="color: var(--text-muted); font-size: 0.9rem;">
-        La información y el comprobante oficial han sido archivados en el sistema del Ministerio de Producción. Ya podés
-        cerrar esta pestaña.
+        La información y el comprobante oficial han sido archivados en el sistema.
       </p>
     </div>
 
@@ -645,9 +653,8 @@
 
           <div class="input-group">
             <label for="prod_campana">Campaña</label>
-            <input type="text" name="prod_campana" id="prod_campana" value="2026/2027" required>
+            <input type="text" name="prod_campana" id="prod_campana" value="2026/2027" readonly class="input-bloqueado">
           </div>
-        </div>
       </section>
 
       <!-- ====================================================================
@@ -738,16 +745,19 @@
       <!-- ====================================================================
            SECCIÓN 7: UBICACIÓN DEL LOTE (MAPA INTERACTIVO OFICIAL)
            ==================================================================== -->
-      <section class="form-section" id="sec-6">
-        <div class="map-header">
-          <div class="map-title-row">
-            <span class="map-title">Ubicación del lote</span>
-          </div>
-
-          <div class="map-layer-selector">
-            <button type="button" id="btnCapaSatelite" class="layer-btn active">Satélite</button>
-            <button type="button" id="btnCapaIGN" class="layer-btn">Mapa IGN</button>
-          </div>
+      <section class="form-section" id="sec-7">
+        <div class="section-header-row">
+          <span class="section-title">7. Ubicación del lote</span>
+          <span class="status-badge incompleto" id="badge-sec-7">
+            <span class="badge-icon">
+              <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor">
+                <circle cx="4" cy="12" r="3" />
+                <circle cx="12" cy="12" r="3" />
+                <circle cx="20" cy="12" r="3" />
+              </svg>
+            </span>
+            <span class="badge-txt">Incompleto</span>
+          </span>
         </div>
 
         <!-- Acordeón de Ayuda: Cómo marcar el lote -->
@@ -765,6 +775,12 @@
 
           <div class="box-help-content" id="contenidoDocAyudaMapa">
             <div class="help-item">
+              <strong>Delimitación obligatoria del lote</strong>
+              <p>Es obligatorio georreferenciar el predio productivo en el mapa para completar el trámite, ya sea
+                trazando el contorno a mano o ingresando coordenadas GPS.</p>
+            </div>
+
+            <div class="help-item">
               <strong>Dibujar manualmente el contorno</strong>
               <p>Hacé clic en «Dibujar el lote» y tocá cada esquina sobre la imagen satelital. Para cerrar la figura,
                 hacé clic sobre el primer vértice (círculo verde) o hacé doble clic.</p>
@@ -781,18 +797,23 @@
               <p>Una vez trazado el lote, podés arrastrar cualquiera de sus esquinas para mayor precisión o usar «Borrar
                 el dibujo» para iniciar el trazado nuevamente.</p>
             </div>
+          </div>
+        </div>
 
-            <div class="help-item">
-              <strong>Carácter orientativo y opcional</strong>
-              <p>El dibujo en el mapa no reemplaza la superficie declarada en la sección anterior; sirve como referencia
-                geoespacial para la evaluación del Ministerio.</p>
-            </div>
+        <div class="map-header">
+          <div class="map-title-row">
+            <span style="font-size: 0.88rem; font-weight: 700; color: #475569;">Capa cartográfica</span>
+          </div>
+
+          <div class="map-layer-selector">
+            <button type="button" id="btnCapaSatelite" class="layer-btn active">Satélite</button>
+            <button type="button" id="btnCapaIGN" class="layer-btn">Mapa IGN</button>
           </div>
         </div>
 
         <p class="map-subtitle" id="mapaInstruccion">
-          Marcar el lote en el mapa es opcional: la declaración se presenta igual. Marcarlo ayuda a que la evaluación
-          ubique el terreno afectado.
+          Marcar el lote en el mapa es obligatorio para presentar la declaración jurada. Delimitá el contorno con
+          «Dibujar el lote» o «Cargar coordenadas».
         </p>
 
         <!-- Contenedor del Mapa -->
