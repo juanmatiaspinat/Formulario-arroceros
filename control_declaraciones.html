@@ -1,63 +1,284 @@
 <!DOCTYPE html>
 <html lang="es">
+
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Panel de Control - DDJJ Arroceras Corrientes</title>
   <link rel="stylesheet" href="styles.css">
+
+  <!-- SheetJS para exportar a Excel (.xlsx) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <!-- jsPDF y AutoTable para exportar reporte en PDF -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
+
+  <style>
+    .admin-container {
+      max-width: 1400px;
+      margin: 20px auto;
+      padding: 0 15px;
+    }
+
+    .header-panel {
+      background: #ffffff;
+      border-radius: 10px;
+      padding: 16px 20px;
+      margin-bottom: 20px;
+      border: 1px solid #e2e8f0;
+      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.03);
+    }
+
+    .header-panel-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 15px;
+      margin-top: 10px;
+    }
+
+    .filtros-card {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 18px 20px;
+      margin-bottom: 20px;
+      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.02);
+    }
+
+    .grid-filtros {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 15px;
+      align-items: end;
+    }
+
+    .acciones-exportar {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    .btn-export {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 9px 16px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      color: #fff;
+      transition: background 0.2s ease;
+    }
+
+    .btn-excel {
+      background: #166534;
+    }
+
+    .btn-excel:hover {
+      background: #14532d;
+    }
+
+    .btn-pdf-export {
+      background: #991b1b;
+    }
+
+    .btn-pdf-export:hover {
+      background: #7f1d1d;
+    }
+
+    .btn-refresh {
+      background: #0b2c5b;
+    }
+
+    .btn-refresh:hover {
+      background: #071c3a;
+    }
+
+    .table-container-full {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      overflow-x: auto;
+      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.02);
+    }
+
+    .admin-table-full {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.82rem;
+      min-width: 1300px;
+    }
+
+    .admin-table-full th {
+      background: #1e293b;
+      color: #ffffff;
+      padding: 10px 12px;
+      text-align: left;
+      font-weight: 600;
+      white-space: nowrap;
+      position: sticky;
+      top: 0;
+    }
+
+    .admin-table-full td {
+      padding: 9px 12px;
+      border-bottom: 1px solid #f1f5f9;
+      color: #334155;
+      white-space: nowrap;
+    }
+
+    .admin-table-full tr:hover td {
+      background: #f8fafc;
+    }
+
+    .badge-dea {
+      background: #eff6ff;
+      color: #1e40af;
+      padding: 3px 7px;
+      border-radius: 4px;
+      font-weight: 700;
+      border: 1px solid #bfdbfe;
+    }
+
+    .links-pdf-cell {
+      display: flex;
+      gap: 5px;
+    }
+
+    .btn-mini-pdf {
+      padding: 3px 7px;
+      font-size: 0.72rem;
+      border-radius: 4px;
+      text-decoration: none;
+      font-weight: 600;
+      display: inline-block;
+      color: #fff;
+    }
+
+    .btn-mini-ddjj {
+      background: #0284c7;
+    }
+
+    .btn-mini-comp {
+      background: #475569;
+    }
+
+    .btn-mini-aprob {
+      background: #15803d;
+    }
+  </style>
 </head>
-<body>
 
-  <div class="container" style="max-width: 1100px;">
-    <header class="header-institucional">
-      <div>
-        <h1>Control de Declaraciones Juradas</h1>
-        <h2>Auditoría de Productores Arroceros — Ministerio de Producción</h2>
-      </div>
-      <div>
-        <button id="btnRecargar" class="btn-pdf" style="background:#15803d; cursor:pointer;">🔄 Actualizar</button>
-      </div>
-    </header>
+<body style="background: #f8fafc;">
 
-    <!-- Barra de búsqueda y filtros -->
-    <div class="grid-3" style="margin-bottom: 20px;">
-      <div class="input-group">
-        <label>Buscar Productor o CUIT</label>
-        <input type="text" id="buscador" placeholder="Escribí para filtrar en vivo...">
+  <div class="admin-container">
+
+    <!-- Encabezado con Banner Oficial -->
+    <div class="header-panel">
+      <div style="text-align: center; margin-bottom: 12px;">
+        <img src="assets/banner.png" alt="Ministerio de Producción - Gobierno de Corrientes"
+          style="max-width: 100%; height: auto; max-height: 112px;">
       </div>
-      <div class="input-group">
-        <label>Filtrar por Departamento</label>
-        <select id="filtroDepto">
-          <option value="">Todos los Departamentos</option>
-        </select>
+      <div class="header-panel-top">
+        <div>
+          <h1 style="font-size: 1.35rem; color: #1e293b; margin: 0; font-weight: 800;">Panel de Control y Auditoría de
+            Declaraciones Juradas</h1>
+          <p style="font-size: 0.85rem; color: #64748b; margin: 4px 0 0 0;">Percepción Canon de Agua - Decreto Ley Nº
+            212/01 — Dirección de Economía Agraria</p>
+        </div>
+        <div class="acciones-exportar">
+          <button id="btnExportarExcel" class="btn-export btn-excel" title="Descargar datos en formato Excel">
+            📊 Exportar Excel (.xlsx)
+          </button>
+          <button id="btnExportarPdf" class="btn-export btn-pdf-export" title="Descargar listado en PDF">
+            📑 Exportar Reporte PDF
+          </button>
+          <button id="btnRecargar" class="btn-export btn-refresh" title="Actualizar datos">
+            🔄 Actualizar
+          </button>
+        </div>
       </div>
-      <div class="input-group">
-        <label>Total Registros</label>
-        <div id="statTotal" style="font-size: 1.3rem; font-weight: bold; color: var(--primary); padding-top: 8px;">0 declaraciones</div>
+    </div>
+
+    <!-- Barra de Filtros en Vivo -->
+    <div class="filtros-card">
+      <div class="grid-filtros">
+        <div class="input-group">
+          <label for="buscadorGeneral" style="font-weight: 700; font-size: 0.8rem; color: #475569;">Búsqueda
+            Global</label>
+          <input type="text" id="buscadorGeneral" placeholder="Productor, CUIT, Comprobante..."
+            style="padding: 8px 12px; font-size: 0.85rem;">
+        </div>
+
+        <div class="input-group">
+          <label for="filtroDepto" style="font-weight: 700; font-size: 0.8rem; color: #475569;">Departamento del
+            Predio</label>
+          <select id="filtroDepto" style="padding: 8px 12px; font-size: 0.85rem;">
+            <option value="">Todos los Departamentos</option>
+          </select>
+        </div>
+
+        <div class="input-group">
+          <label for="filtroFuente" style="font-weight: 700; font-size: 0.8rem; color: #475569;">Fuente de Agua
+            (ICAA)</label>
+          <select id="filtroFuente" style="padding: 8px 12px; font-size: 0.85rem;">
+            <option value="">Todas las fuentes</option>
+            <option value="Superficial">Superficial</option>
+            <option value="Subterráneo">Subterráneo</option>
+          </select>
+        </div>
+
+        <div class="input-group">
+          <label for="filtroCampana" style="font-weight: 700; font-size: 0.8rem; color: #475569;">Campaña</label>
+          <select id="filtroCampana" style="padding: 8px 12px; font-size: 0.85rem;">
+            <option value="">Todas las campañas</option>
+          </select>
+        </div>
+
+        <div style="text-align: right;">
+          <span style="font-size: 0.78rem; text-transform: uppercase; color: #64748b; font-weight: 700;">Registros
+            encontrados:</span>
+          <div id="statTotal" style="font-size: 1.25rem; font-weight: 800; color: #0b2c5b;">0 declaraciones</div>
+        </div>
       </div>
     </div>
 
     <!-- Tabla de Declaraciones -->
-    <div class="table-responsive">
-      <table class="admin-table">
+    <div class="table-container-full">
+      <table class="admin-table-full">
         <thead>
           <tr>
-            <th>Comprobante</th>
             <th>Fecha</th>
-            <th>Productor</th>
-            <th>CUIT</th>
-            <th>Departamento</th>
-            <th>Sup. Arroz</th>
-            <th>Acción</th>
+            <th>N° Comprobante</th>
+            <th>Productor / Razón Social</th>
+            <th>CUIT / CUIL</th>
+            <th>Predio Depto / Municipio</th>
+            <th>Sup. Total (ha)</th>
+            <th>Código DEA</th>
+            <th>N° Concesión</th>
+            <th>Expediente</th>
+            <th>Fuente Agua</th>
+            <th>Documentos PDF (Drive)</th>
           </tr>
         </thead>
         <tbody id="tablaBody">
-          <tr><td colspan="7" style="text-align: center; padding: 20px;">Cargando declaraciones juradas...</td></tr>
+          <tr>
+            <td colspan="11" style="text-align: center; padding: 25px; color: #64748b;">
+              Iniciando conexión con Google Sheets...
+            </td>
+          </tr>
         </tbody>
       </table>
     </div>
+
   </div>
 
   <script src="control.js"></script>
 </body>
+
 </html>
