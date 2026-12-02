@@ -908,7 +908,78 @@
       </section>
 
       <!-- ====================================================================
-           SECCIÓN 8: DECLARACIÓN JURADA Y ENVÍO
+           SECCIÓN 8: DOCUMENTACIÓN RESPALDATORIA (OPCIONAL)
+           ==================================================================== -->
+      <section class="form-section" id="sec-8">
+        <div class="section-header-row">
+          <span class="section-title">8. Documentación <span class="subtitulo-seccion">(Opcional)</span></span>
+          <span class="status-badge completo" id="badge-sec-8">
+            <span class="badge-icon" style="font-weight:900; font-size:11px;">✓</span>
+            <span class="badge-txt">Opcional</span>
+          </span>
+        </div>
+
+        <!-- Acordeón de Ayuda: Documentación -->
+        <div class="box-help-accordion" id="boxDocAyudaDocumentacion">
+          <div class="box-help-header" id="btnToggleDocAyudaDocumentacion" role="button" tabindex="0">
+            <div class="box-help-left">
+              <span class="icon-help">?</span>
+              <div>
+                <strong class="box-help-title">¿Qué archivos puedo adjuntar en este apartado?</strong>
+                <span class="box-help-sub">Tocá acá para ver los formatos admitidos y recomendaciones</span>
+              </div>
+            </div>
+            <span class="chevron-icon" id="flechaAyudaDocumentacion">▼</span>
+          </div>
+
+          <div class="box-help-content" id="contenidoDocAyudaDocumentacion">
+            <div class="help-item">
+              <strong>Croquis del establecimiento y sistema de riego</strong>
+              <p>Podés adjuntar un plano, esquema o croquis (en PDF, imagen o dibujo escaneado) indicando los lotes arroceros, canales principales, represas, estaciones de bombeo o puntos de toma de agua.</p>
+            </div>
+
+            <div class="help-item">
+              <strong>Fotografías del campo y del cultivo</strong>
+              <p>Se recomienda incluir fotos actuales del predio sembrado, estado del cultivo de arroz, obras de captación, compuertas o infraestructura hídrica que respalden la superficie declarada.</p>
+            </div>
+
+            <div class="help-item">
+              <strong>Videos breves de recorrida o riego</strong>
+              <p>Si grabás un video corto con el celular mostrando el lote o el funcionamiento del riego, procurá que sea breve (idealmente de 15 a 30 segundos) para que no supere el peso máximo permitido.</p>
+            </div>
+
+            <div class="help-item">
+              <strong>Constancias del ICAA y documentación respaldatoria</strong>
+              <p>También podés sumar copia de la resolución de concesión o permiso de agua del ICAA, contrato de arrendamiento, título de propiedad o constancia de RENSPA en PDF o Word.</p>
+            </div>
+
+            <div class="help-item">
+              <strong>Carácter opcional y límite de carga</strong>
+              <p>Este apartado es opcional y no impide presentar la declaración jurada. Se admiten múltiples archivos (JPG, PNG, MP4, PDF, DOC, XLS) siempre que el peso total combinado no supere los <strong>25 MB</strong>.</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="input-group">
+          <label for="inputArchivosDoc">Seleccionar fotos, videos o documentos</label>
+          <input type="file" id="inputArchivosDoc" multiple
+            accept="image/*,video/*,.pdf,.doc,.docx,.xls,.xlsx,.txt"
+            style="padding: 10px; background: #f8fafc; border: 1.5px dashed #cbd5e1; border-radius: 8px; cursor: pointer;">
+          <small>Podés elegir uno o varios archivos a la vez (Máximo 25 MB en total).</small>
+        </div>
+
+        <!-- Lista visual de archivos adjuntados -->
+        <div id="listaArchivosAdjuntos" style="margin-top: 12px; display: none;">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+            <strong style="font-size: 0.85rem; color: #334155;">Archivos listos para enviar:</strong>
+            <span id="pesoTotalArchivos" style="font-size: 0.8rem; font-weight: 700; color: #0b2c5b;">0 MB / 25 MB</span>
+          </div>
+          <ul id="ulArchivosAdjuntos" style="list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px;"></ul>
+        </div>
+      </section>
+
+      <!-- ====================================================================
+           SECCIÓN 9: DECLARACIÓN JURADA Y ENVÍO
            ==================================================================== -->
       <div class="form-section seccion-envio-final">
 

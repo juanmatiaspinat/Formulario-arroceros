@@ -298,6 +298,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   // Inicializaciones al cargar
+  inicializarCargaDocumentacion();
   actualizarVisibilidadTipoPersona();
   inicializarControlBadges();
   inicializarCascadaDomicilio();
@@ -1111,6 +1112,107 @@ async function generarPdfAprobacion(data, numComprobante, fechaHoraStr) {
 }
 
 // ==============================================================================
+// GESTIÓN DE ARCHIVOS ADJUNTOS (SECCIÓN 8: DOCUMENTACIÓN)
+// ==============================================================================
+let archivosDocumentacionSeleccionados = [];
+const MAX_PESO_TOTAL_BYTES = 25 * 1024 * 1024; // 25 MB
+
+function inicializarCargaDocumentacion() {
+  const inputArchivos = document.getElementById("inputArchivosDoc");
+  if (!inputArchivos) return;
+
+  inputArchivos.addEventListener("change", (e) => {
+    const nuevos = Array.from(e.target.files || []);
+    if (nuevos.length === 0) return;
+
+    let pesoAcumulado = archivosDocumentacionSeleccionados.reduce((acc, f) => acc + f.size, 0);
+
+    for (const file of nuevos) {
+      if (pesoAcumulado + file.size > MAX_PESO_TOTAL_BYTES) {
+        alert(`El archivo "${file.name}" supera el límite total permitido de 25 MB. Podés quitar algún archivo o comprimirlo antes de subir.`);
+        break;
+      }
+      // Evitar duplicados exactos
+      const yaExiste = archivosDocumentacionSeleccionados.some(f => f.name === file.name && f.size === file.size);
+      if (!yaExiste) {
+        archivosDocumentacionSeleccionados.push(file);
+        pesoAcumulado += file.size;
+      }
+    }
+
+    inputArchivos.value = ""; // Permite volver a elegir más archivos luego
+    renderizarListaArchivos();
+  });
+}
+
+function renderizarListaArchivos() {
+  const contenedor = document.getElementById("listaArchivosAdjuntos");
+  const ul = document.getElementById("ulArchivosAdjuntos");
+  const txtPeso = document.getElementById("pesoTotalArchivos");
+  const badge = document.getElementById("badge-sec-8");
+
+  if (!contenedor || !ul) return;
+
+  if (archivosDocumentacionSeleccionados.length === 0) {
+    contenedor.style.display = "none";
+    ul.innerHTML = "";
+    if (badge) {
+      badge.className = "status-badge completo";
+      badge.innerHTML = `<span class="badge-icon" style="font-weight:900; font-size:11px;">✓</span> <span class="badge-txt">Opcional</span>`;
+    }
+    return;
+  }
+
+  contenedor.style.display = "block";
+  const pesoTotal = archivosDocumentacionSeleccionados.reduce((acc, f) => acc + f.size, 0);
+  const mbStr = (pesoTotal / (1024 * 1024)).toFixed(2);
+  if (txtPeso) txtPeso.innerText = `${mbStr} MB / 25 MB`;
+
+  if (badge) {
+    badge.className = "status-badge completo";
+    badge.innerHTML = `<span class="badge-icon" style="font-weight:900; font-size:11px;">✓</span> <span class="badge-txt">${archivosDocumentacionSeleccionados.length} archivo(s)</span>`;
+  }
+
+  ul.innerHTML = archivosDocumentacionSeleccionados.map((file, idx) => {
+    const sizeKb = file.size > 1024 * 1024
+      ? `${(file.size / (1024 * 1024)).toFixed(2)} MB`
+      : `${Math.round(file.size / 1024)} KB`;
+
+    return `
+      <li style="display:flex; justify-content:space-between; align-items:center; background:#f8fafc; border:1px solid #e2e8f0; padding:7px 12px; border-radius:6px; font-size:0.83rem;">
+        <span style="color:#1e293b; font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:75%;">
+          📎 ${file.name} <span style="color:#64748b; font-size:0.76rem;">(${sizeKb})</span>
+        </span>
+        <button type="button" onclick="quitarArchivoDocumentacion(${idx})" style="background:#fee2e2; color:#b91c1c; border:none; border-radius:4px; padding:3px 8px; font-size:0.75rem; font-weight:700; cursor:pointer;">
+          Quitar
+        </button>
+      </li>
+    `;
+  }).join("");
+}
+
+window.quitarArchivoDocumentacion = function(index) {
+  archivosDocumentacionSeleccionados.splice(index, 1);
+  renderizarListaArchivos();
+};
+
+function convertirArchivoABase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const base64 = reader.result.split(",")[1];
+      resolve({
+        nombre: file.name,
+        mimeType: file.type || "application/octet-stream",
+        base64: base64
+      });
+    };
+    reader.onerror = (err) => reject(err);
+    reader.readAsDataURL(file);
+  });
+}
+
+// ==============================================================================
 // 4. ENVÍO DEL FORMULARIO Y CONSUMO DE API APPS SCRIPT
 // ==============================================================================
 document.getElementById("arrozForm").addEventListener("submit", async (e) => {
@@ -1276,6 +1378,23 @@ document.getElementById("arrozForm").addEventListener("submit", async (e) => {
     console.warn("Error generando archivos PDF en memoria:", errPdf);
   }
 
+// 4.B. Procesar archivos adjuntos de Documentación (si el productor cargó alguno)
+  let archivosAdjuntosPayload = [];
+  if (archivosDocumentacionSeleccionados.length > 0) {
+    btn.innerText = `Subiendo documentación (${archivosDocumentacionSeleccionados.length} archivo/s)...`;
+    try {
+      archivosAdjuntosPayload = await Promise.all(
+        archivosDocumentacionSeleccionados.map(file => convertirArchivoABase64(file))
+      );
+    } catch (errFiles) {
+      console.error("Error procesando archivos adjuntos:", errFiles);
+      alert("Hubo un problema leyendo uno de los archivos adjuntos. Verificá que no estén dañados.");
+      btn.disabled = false;
+      btn.innerText = "Presentar Declaración Jurada";
+      return;
+    }
+  }
+
   const payload = {
     ...data,
     nombre_archivo_ddjj: nombreArchivoDDJJ,
@@ -1283,7 +1402,9 @@ document.getElementById("arrozForm").addEventListener("submit", async (e) => {
     nombre_archivo_comprobante: nombreArchivoComprobante,
     comprobantePdfBase64: comprobantePdfBase64,
     nombre_archivo_aprobacion: nombreArchivoAprobacion,
-    aprobacionPdfBase64: aprobacionPdfBase64
+    aprobacionPdfBase64: aprobacionPdfBase64,
+    nombre_carpeta_documentacion: baseNombre,
+    archivos_documentacion: archivosAdjuntosPayload
   };
 
   // 5. Envío al backend de Google Apps Script
@@ -2241,3 +2362,28 @@ function inicializarRestriccionesCampos() {
     });
   });
 }
+
+// ==============================================================================
+// DESPLEGABLE DE AYUDA - SECCIÓN 8 (DOCUMENTACIÓN)
+// ==============================================================================
+(function configurarAcordeonDocumentacion() {
+  const activar = () => {
+    const btnAyudaDoc = document.getElementById("btnToggleDocAyudaDocumentacion");
+    const contAyudaDoc = document.getElementById("contenidoDocAyudaDocumentacion");
+    const flechaDoc = document.getElementById("flechaAyudaDocumentacion");
+
+    if (btnAyudaDoc && contAyudaDoc && !btnAyudaDoc.dataset.listenerActivo) {
+      btnAyudaDoc.dataset.listenerActivo = "true";
+      btnAyudaDoc.addEventListener("click", () => {
+        const abierto = contAyudaDoc.classList.toggle("abierto");
+        if (flechaDoc) flechaDoc.classList.toggle("rotada", abierto);
+      });
+    }
+  };
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", activar);
+  } else {
+    activar();
+  }
+})();
