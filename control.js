@@ -16,7 +16,7 @@ let registrosFiltrados = [];
  */
 async function cargarDeclaraciones() {
   const tbody = document.getElementById("tablaBody");
-  tbody.innerHTML = '<tr><td colspan="11" style="text-align: center; padding: 25px; color: #0b2c5b; font-weight: 600;">🔄 Cargando declaraciones desde la planilla oficial...</td></tr>';
+  tbody.innerHTML = '<tr><td colspan="12" style="text-align: center; padding: 25px; color: #0b2c5b; font-weight: 600;">🔄 Cargando declaraciones desde la planilla oficial...</td></tr>';
 
   try {
     const res = await fetch(SCRIPT_URL);
@@ -27,12 +27,139 @@ async function cargarDeclaraciones() {
       poblarDesplegables(registrosGlobales);
       aplicarFiltros();
     } else {
-      tbody.innerHTML = '<tr><td colspan="11" style="text-align: center; padding: 20px; color: #dc2626;">No se encontraron registros en la hoja de cálculo.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="12" style="text-align: center; padding: 20px; color: #dc2626;">No se encontraron registros en la hoja de cálculo.</td></tr>';
     }
   } catch (err) {
     console.error("Error al cargar declaraciones:", err);
-    tbody.innerHTML = '<tr><td colspan="11" style="text-align: center; padding: 20px; color: #dc2626;">Error al consultar los datos. Verificá que el Apps Script esté implementado como Nueva Versión.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="12" style="text-align: center; padding: 20px; color: #dc2626;">Error al consultar los datos. Verificá que el Apps Script esté implementado como Nueva Versión.</td></tr>';
   }
+}
+
+/**
+ * Normaliza las coordenadas guardadas en BDD a un array de polígonos [[ [lat,lng], ... ]]
+ */
+function parsearPoligonosLote(rawCoords) {
+  if (!rawCoords || typeof rawCoords !== "string") return [];
+  try {
+    const parsed = JSON.parse(rawCoords.trim());
+    if (!Array.isArray(parsed) || parsed.length === 0) return [];
+
+    // Caso 1: Un solo polígono [[lat, lng], [lat, lng], ...]
+    if (Array.isArray(parsed[0]) && typeof parsed[0][0] === "number") {
+      return parsed.length >= 3 ? [parsed] : [];
+    }
+
+    // Caso 2: Multi-polígono [[[lat, lng], ...], [[lat, lng], ...]]
+    if (Array.isArray(parsed[0]) && Array.isArray(parsed[0][0])) {
+      return parsed.filter(poly => Array.isArray(poly) && poly.length >= 3);
+    }
+
+    return [];
+  } catch (e) {
+    return [];
+  }
+}
+
+/**
+ * Descarga un archivo .geojson oficial (RFC 7946) listo para Copernicus Browser / QGIS
+ */
+function descargarGeoJSONLote(index) {
+  const r = registrosFiltrados[index];
+  if (!r) return;
+
+  const rawCoords = r["Coordenadas del Lote (Mapa)"] || r["Coordenadas del Lote"] || "";
+  const poligonos = parsearPoligonosLote(rawCoords);
+
+  if (poligonos.length === 0) {
+    alert("Esta declaración no tiene coordenadas válidas registradas.");
+    return;
+  }
+
+  // Convertir de [lat, lng] (Leaflet) a [lng, lat] (GeoJSON) y cerrar el anillo
+  const features = poligonos.map((poly, idx) => {
+    const anillo = poly.map(pt => [Number(pt[1]), Number(pt[0])]);
+    const primero = anillo[0];
+    const ultimo = anillo[anillo.length - 1];
+    if (primero[0] !== ultimo[0] || primero[1] !== ultimo[1]) {
+      anillo.push([primero[0], primero[1]]);
+    }
+
+    return {
+      type: "Feature",
+      properties: {
+        lote_numero: idx + 1,
+        total_lotes: poligonos.length,
+        comprobante: r["N° Comprobante"] || "",
+        productor: r["Productor / Razón Social"] || "",
+        cuit: r["CUIT / CUIL"] || "",
+        departamento: r["Predio Departamento"] || "",
+        municipio: r["Predio Municipio"] || "",
+        superficie_ha: r["Sup. Total Arroz (ha)"] || r["Sup Total Arroz (ha)"] || "",
+        codigo_dea: r["CODIGO DEA"] || "",
+        concesion: r["Nro. de concesión"] || "",
+        fuente_agua: r["Origen de la fuente de agua"] || ""
+      },
+      geometry: {
+        type: "Polygon",
+        coordinates: [anillo]
+      }
+    };
+  });
+
+  const geojson = {
+    type: "FeatureCollection",
+    features: features
+  };
+
+  const blob = new Blob([JSON.stringify(geojson, null, 2)], { type: "application/geo+json" });
+  const url = URL.createObjectURL(blob);
+
+  const compLimpio = (r["N° Comprobante"] || "SIN_COMP").replace(/[^a-zA-Z0-9_-]/g, "_");
+  const prodLimpio = (r["Productor / Razón Social"] || "Productor")
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-zA-Z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 28);
+
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `Lotes_${compLimpio}_${prodLimpio}.geojson`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+/**
+ * Abre Copernicus Browser centrado en el centroide de los lotes marcados
+ */
+function abrirEnCopernicus(index) {
+  const r = registrosFiltrados[index];
+  if (!r) return;
+
+  const rawCoords = r["Coordenadas del Lote (Mapa)"] || r["Coordenadas del Lote"] || "";
+  const poligonos = parsearPoligonosLote(rawCoords);
+
+  if (poligonos.length === 0) {
+    alert("Esta declaración no tiene coordenadas válidas registradas.");
+    return;
+  }
+
+  // Calcular centroide promedio de todos los vértices
+  let sumLat = 0;
+  let sumLng = 0;
+  let count = 0;
+  poligonos.forEach(poly => {
+    poly.forEach(pt => {
+      sumLat += Number(pt[0]);
+      sumLng += Number(pt[1]);
+      count++;
+    });
+  });
+
+  const latCentro = (sumLat / count).toFixed(6);
+  const lngCentro = (sumLng / count).toFixed(6);
+
+  const urlCopernicus = `https://browser.dataspace.copernicus.eu/?zoom=14&lat=${latCentro}&lng=${lngCentro}&themeId=DEFAULT-THEME&visualizationUrl=U2FsdGVkX1%2B%2F...`;
+  window.open(`https://browser.dataspace.copernicus.eu/?zoom=14&lat=${latCentro}&lng=${lngCentro}`, "_blank", "noopener,noreferrer");
 }
 
 /**
@@ -44,11 +171,11 @@ function renderizarTabla(datos) {
   stat.innerText = `${datos.length} declaraciones`;
 
   if (datos.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="11" style="text-align: center; padding: 25px; color: #64748b;">No se encontraron declaraciones con esos criterios de búsqueda.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="12" style="text-align: center; padding: 25px; color: #64748b;">No se encontraron declaraciones con esos criterios de búsqueda.</td></tr>';
     return;
   }
 
-  tbody.innerHTML = datos.map(r => {
+  tbody.innerHTML = datos.map((r, index) => {
     // Links a Drive
     const linkDdjj = r["Link PDF - DDJJ (Drive)"] || r["Link PDF DDJJ"] || "";
     const linkComp = r["Link PDF - COMPROBANTE (Drive)"] || r["Link PDF Comprobante"] || "";
@@ -65,13 +192,25 @@ function renderizarTabla(datos) {
       ? `<div class="links-pdf-cell">${btnDdjj} ${btnComp} ${btnAprob}</div>`
       : `<span style="color:#94a3b8; font-size:0.75rem;">Sin archivos</span>`;
 
+    // Botones GeoJSON / Copernicus
+    const rawCoords = r["Coordenadas del Lote (Mapa)"] || r["Coordenadas del Lote"] || "";
+    const poligonos = parsearPoligonosLote(rawCoords);
+    const cantLotes = poligonos.length;
+
+    const celdaMapa = cantLotes > 0
+      ? `<div class="links-pdf-cell">
+          <button type="button" onclick="descargarGeoJSONLote(${index})" class="btn-mini-pdf btn-mini-geojson" style="border:none; cursor:pointer;" title="Descargar GeoJSON (${cantLotes} lote/s) para cargar en Copernicus o QGIS">⬇ GeoJSON (${cantLotes})</button>
+          <button type="button" onclick="abrirEnCopernicus(${index})" class="btn-mini-pdf btn-mini-copernicus" style="border:none; cursor:pointer;" title="Abrir ubicación exacta en Copernicus Browser">🛰️ Copernicus</button>
+        </div>`
+      : `<span style="color:#94a3b8; font-size:0.75rem;">Sin mapa</span>`;
+
     const fecha = r["Marca Temporal"] || r["Fecha"] || "-";
     const comp = r["N° Comprobante"] || r["Comprobante"] || "-";
     const productor = r["Productor / Razón Social"] || r["Productor"] || "-";
     const cuit = r["CUIT / CUIL"] || r["CUIT"] || "-";
     const depto = r["Predio Departamento"] || r["Departamento"] || "-";
     const muni = r["Predio Municipio"] || r["Municipio"] || "-";
-    const sup = r["Sup Total Arroz (ha)"] || r["Sup. Arroz"] || "0";
+    const sup = r["Sup. Total Arroz (ha)"] || r["Sup Total Arroz (ha)"] || r["Superficie Total Arroz (ha)"] || r["Sup. Arroz"] || "0";
     const codDea = r["CODIGO DEA"] || "-";
     const numConcesion = r["Nro. de concesión"] || "-";
     const expediente = r["Nro. de expediente"] || "-";
@@ -89,6 +228,7 @@ function renderizarTabla(datos) {
         <td>${numConcesion}</td>
         <td>${expediente}</td>
         <td>${fuente}</td>
+        <td>${celdaMapa}</td>
         <td>${celdaBotones}</td>
       </tr>
     `;

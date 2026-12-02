@@ -847,16 +847,24 @@
           </button>
         </div>
 
-        <!-- Barra de Botones Secundaria (Lote Dibujado) -->
+        <!-- Barra de Botones Secundaria (Lote/s Dibujado/s) -->
         <div id="barraHerramientasDibujado" class="map-toolbar"
-          style="display: none; justify-content: space-between; align-items: center;">
-          <div style="display: flex; gap: 8px;">
-            <button type="button" id="btnAjustarEsquinas" class="btn-outline-tool">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M12 20h9"></path>
-                <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+          style="display: none; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+          <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+            <button type="button" id="btnAgregarOtroLote" class="btn-green-tool">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                <line x1="12" y1="5" x2="12" y2="19"></line>
+                <line x1="5" y1="12" x2="19" y2="12"></line>
               </svg>
-              Ajustar esquinas
+              Agregar otro lote
+            </button>
+
+            <button type="button" id="btnAgregarCoordsExtra" class="btn-outline-tool">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <line x1="12" y1="19" x2="12" y2="5"></line>
+                <polyline points="5 12 12 5 19 12"></polyline>
+              </svg>
+              Sumar coordenadas
             </button>
 
             <button type="button" id="btnBorrarDibujo" class="btn-danger-outline-tool">
@@ -864,13 +872,13 @@
                 <polyline points="3 6 5 6 21 6"></polyline>
                 <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
               </svg>
-              Borrar el dibujo
+              Borrar todo
             </button>
           </div>
 
           <div class="lote-status-badge">
             <span class="check-icon">✓</span>
-            <span style="font-weight: 700; color: #356F23;">Lote marcado</span>
+            <span id="txtCantidadLotes" style="font-weight: 700; color: #356F23;">Lote marcado</span>
             <span id="txtHectareasCalc" style="color: #64748b;">· 0,0 ha de referencia</span>
           </div>
         </div>
@@ -935,35 +943,40 @@
           <div class="box-help-content" id="contenidoDocAyudaDocumentacion">
             <div class="help-item">
               <strong>Croquis del establecimiento y sistema de riego</strong>
-              <p>Podés adjuntar un plano, esquema o croquis (en PDF, imagen o dibujo escaneado) indicando los lotes arroceros, canales principales, represas, estaciones de bombeo o puntos de toma de agua.</p>
+              <p>Podés adjuntar un plano, esquema o croquis (en PDF, imagen o dibujo escaneado) indicando los lotes
+                arroceros, canales principales, represas, estaciones de bombeo o puntos de toma de agua.</p>
             </div>
 
             <div class="help-item">
               <strong>Fotografías del campo y del cultivo</strong>
-              <p>Se recomienda incluir fotos actuales del predio sembrado, estado del cultivo de arroz, obras de captación, compuertas o infraestructura hídrica que respalden la superficie declarada.</p>
+              <p>Se recomienda incluir fotos actuales del predio sembrado, estado del cultivo de arroz, obras de
+                captación, compuertas o infraestructura hídrica que respalden la superficie declarada.</p>
             </div>
 
             <div class="help-item">
               <strong>Videos breves de recorrida o riego</strong>
-              <p>Si grabás un video corto con el celular mostrando el lote o el funcionamiento del riego, procurá que sea breve (idealmente de 15 a 30 segundos) para que no supere el peso máximo permitido.</p>
+              <p>Si grabás un video corto con el celular mostrando el lote o el funcionamiento del riego, procurá que
+                sea breve (idealmente de 15 a 30 segundos) para que no supere el peso máximo permitido.</p>
             </div>
 
             <div class="help-item">
               <strong>Constancias del ICAA y documentación respaldatoria</strong>
-              <p>También podés sumar copia de la resolución de concesión o permiso de agua del ICAA, contrato de arrendamiento, título de propiedad o constancia de RENSPA en PDF o Word.</p>
+              <p>También podés sumar copia de la resolución de concesión o permiso de agua del ICAA, contrato de
+                arrendamiento, título de propiedad o constancia de RENSPA en PDF o Word.</p>
             </div>
 
             <div class="help-item">
               <strong>Carácter opcional y límite de carga</strong>
-              <p>Este apartado es opcional y no impide presentar la declaración jurada. Se admiten múltiples archivos (JPG, PNG, MP4, PDF, DOC, XLS) siempre que el peso total combinado no supere los <strong>25 MB</strong>.</p>
+              <p>Este apartado es opcional y no impide presentar la declaración jurada. Se admiten múltiples archivos
+                (JPG, PNG, MP4, PDF, DOC, XLS) siempre que el peso total combinado no supere los <strong>25 MB</strong>.
+              </p>
             </div>
           </div>
         </div>
 
         <div class="input-group">
           <label for="inputArchivosDoc">Seleccionar fotos, videos o documentos</label>
-          <input type="file" id="inputArchivosDoc" multiple
-            accept="image/*,video/*,.pdf,.doc,.docx,.xls,.xlsx,.txt"
+          <input type="file" id="inputArchivosDoc" multiple accept="image/*,video/*,.pdf,.doc,.docx,.xls,.xlsx,.txt"
             style="padding: 10px; background: #f8fafc; border: 1.5px dashed #cbd5e1; border-radius: 8px; cursor: pointer;">
           <small>Podés elegir uno o varios archivos a la vez (Máximo 25 MB en total).</small>
         </div>
@@ -972,9 +985,11 @@
         <div id="listaArchivosAdjuntos" style="margin-top: 12px; display: none;">
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
             <strong style="font-size: 0.85rem; color: #334155;">Archivos listos para enviar:</strong>
-            <span id="pesoTotalArchivos" style="font-size: 0.8rem; font-weight: 700; color: #0b2c5b;">0 MB / 25 MB</span>
+            <span id="pesoTotalArchivos" style="font-size: 0.8rem; font-weight: 700; color: #0b2c5b;">0 MB / 25
+              MB</span>
           </div>
-          <ul id="ulArchivosAdjuntos" style="list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px;"></ul>
+          <ul id="ulArchivosAdjuntos"
+            style="list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px;"></ul>
         </div>
       </section>
 

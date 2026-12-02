@@ -309,13 +309,14 @@ document.addEventListener("DOMContentLoaded", () => {
 });
 
 // ==============================================================================
-// 2. MAPA LEAFLET OFICIAL (ESRI SATÉLITE + MAPA IGN + DIBUJO ILIMITADO Y GPS)
+// 2. MAPA LEAFLET OFICIAL (ESRI SATÉLITE + MAPA IGN + MULTI-POLÍGONOS Y GPS)
 // ==============================================================================
 let map;
 let capaSatelite, capaIGN;
-let polygonLayer = null;
+let poligonosGuardados = []; // Array de { coords: [[lat,lng],...], layer: L.polygon, haForzada: number|null }
+let polygonLayer = null;     // Referencia de compatibilidad
 let polylineTemporal = null;
-let puntosLote = [];
+let puntosLoteActual = [];
 let marcadoresVertices = [];
 let marcadorUbicacionGPS = null;
 let modoDibujoActivo = false;
@@ -353,9 +354,18 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("btnCapaSatelite").classList.remove("active");
   });
 
+  // Iniciar dibujo del primer lote
   document.getElementById("btnDibujarLote").addEventListener("click", () => {
-    iniciarModoDibujo();
+    iniciarModoDibujo(false);
   });
+
+  // Agregar un segundo, tercer, etc. lote sin borrar los anteriores
+  const btnAgregarOtro = document.getElementById("btnAgregarOtroLote");
+  if (btnAgregarOtro) {
+    btnAgregarOtro.addEventListener("click", () => {
+      iniciarModoDibujo(true);
+    });
+  }
 
   map.on("click", (e) => {
     if (modoDibujoActivo) {
@@ -364,7 +374,7 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   map.on("dblclick", () => {
-    if (modoDibujoActivo && puntosLote.length >= 3) {
+    if (modoDibujoActivo && puntosLoteActual.length >= 3) {
       cerrarPoligono();
     }
   });
@@ -410,6 +420,15 @@ document.addEventListener("DOMContentLoaded", () => {
       caja.style.display = caja.style.display === "none" ? "block" : "none";
     });
 
+  const btnAgregarCoordsExtra = document.getElementById("btnAgregarCoordsExtra");
+  if (btnAgregarCoordsExtra) {
+    btnAgregarCoordsExtra.addEventListener("click", () => {
+      const caja = document.getElementById("cajaCargarCoords");
+      document.getElementById("inputCoordenadaCampo").value = "";
+      caja.style.display = caja.style.display === "none" ? "block" : "none";
+    });
+  }
+
   document.getElementById("btnCancelarCoords").addEventListener("click", () => {
     document.getElementById("cajaCargarCoords").style.display = "none";
   });
@@ -430,6 +449,7 @@ document.addEventListener("DOMContentLoaded", () => {
       .split("\n")
       .map((l) => l.trim())
       .filter(Boolean);
+
     if (lineas.length === 1) {
       const partes = lineas[0].replace(/[^\d.,-]/g, "").split(",");
       if (partes.length >= 2) {
@@ -444,19 +464,19 @@ document.addEventListener("DOMContentLoaded", () => {
         }
       }
     } else {
-      puntosLote = [];
+      puntosLoteActual = [];
       lineas.forEach((lin) => {
         const p = lin.replace(/[^\d.,-]/g, "").split(",");
         if (p.length >= 2) {
           const lat = parseFloat(p[0]);
           const lng = parseFloat(p[1]);
           if (!isNaN(lat) && !isNaN(lng)) {
-            puntosLote.push([lat, lng]);
+            puntosLoteActual.push([lat, lng]);
           }
         }
       });
 
-      if (puntosLote.length >= 3) {
+      if (puntosLoteActual.length >= 3) {
         cerrarPoligono();
         document.getElementById("cajaCargarCoords").style.display = "none";
       } else {
@@ -469,26 +489,40 @@ document.addEventListener("DOMContentLoaded", () => {
     .getElementById("btnBorrarDibujo")
     .addEventListener("click", limpiarTodoElMapa);
 
-  document
-    .getElementById("btnAjustarEsquinas")
-    .addEventListener("click", () => {
+  const btnAjustar = document.getElementById("btnAjustarEsquinas");
+  if (btnAjustar) {
+    btnAjustar.addEventListener("click", () => {
       activarVerticesArrastrables();
     });
+  }
 });
 
-function iniciarModoDibujo() {
-  limpiarTodoElMapa();
+function iniciarModoDibujo(mantenerExistentes = false) {
+  if (!mantenerExistentes) {
+    limpiarTodoElMapa();
+  } else {
+    // Limpiar solo marcadores temporales si los hubiera
+    if (polylineTemporal) {
+      map.removeLayer(polylineTemporal);
+      polylineTemporal = null;
+    }
+    marcadoresVertices.forEach((m) => map.removeLayer(m));
+    marcadoresVertices = [];
+    puntosLoteActual = [];
+  }
+
   modoDibujoActivo = true;
+  const nroLote = poligonosGuardados.length + 1;
   document.getElementById("mapaInstruccion").innerText =
-    "Hacé clic en el mapa para marcar las esquinas. Tocá el primer punto (círculo verde) para cerrar el lote.";
+    `Marcando Lote #${nroLote}: hacé clic en el mapa para marcar las esquinas y tocá el primer punto (círculo verde) para cerrarlo.`;
 
   const contMapa = document.getElementById("mapaLote");
   if (contMapa) contMapa.classList.add("mapa-modo-dibujo");
 }
 
 function agregarVertice(lat, lng) {
-  if (puntosLote.length >= 3) {
-    const primerPunto = puntosLote[0];
+  if (puntosLoteActual.length >= 3) {
+    const primerPunto = puntosLoteActual[0];
     const distancia = map.distance([lat, lng], primerPunto);
     if (distancia < 25) {
       cerrarPoligono();
@@ -496,8 +530,8 @@ function agregarVertice(lat, lng) {
     }
   }
 
-  puntosLote.push([lat, lng]);
-  const esPrimerPunto = puntosLote.length === 1;
+  puntosLoteActual.push([lat, lng]);
+  const esPrimerPunto = puntosLoteActual.length === 1;
 
   const marker = L.circleMarker([lat, lng], {
     radius: esPrimerPunto ? 7 : 5,
@@ -508,13 +542,13 @@ function agregarVertice(lat, lng) {
   }).addTo(map);
 
   if (esPrimerPunto) {
-    marker.bindTooltip("Clic acá para cerrar", {
+    marker.bindTooltip("Clic acá para cerrar este lote", {
       permanent: false,
       direction: "top",
     });
     marker.on("click", (ev) => {
       L.DomEvent.stopPropagation(ev);
-      if (puntosLote.length >= 3) {
+      if (puntosLoteActual.length >= 3) {
         cerrarPoligono();
       }
     });
@@ -523,14 +557,14 @@ function agregarVertice(lat, lng) {
   marcadoresVertices.push(marker);
 
   if (polylineTemporal) map.removeLayer(polylineTemporal);
-  polylineTemporal = L.polyline(puntosLote, {
+  polylineTemporal = L.polyline(puntosLoteActual, {
     color: "#f59e0b",
     weight: 2,
     dashArray: "4, 4",
   }).addTo(map);
 }
 
-function cerrarPoligono(hectareasForzadas) {
+function cerrarPoligono(hectareasForzadas = null) {
   modoDibujoActivo = false;
 
   const contMapa = document.getElementById("mapaLote");
@@ -540,43 +574,41 @@ function cerrarPoligono(hectareasForzadas) {
     map.removeLayer(polylineTemporal);
     polylineTemporal = null;
   }
-  if (polygonLayer) map.removeLayer(polygonLayer);
+
   marcadoresVertices.forEach((m) => map.removeLayer(m));
   marcadoresVertices = [];
 
-  polygonLayer = L.polygon(puntosLote, {
+  const nuevoPolyLayer = L.polygon(puntosLoteActual, {
     color: "#fbbf24",
     weight: 3,
     fillColor: "#fef08a",
     fillOpacity: 0.3,
   }).addTo(map);
 
-  map.fitBounds(polygonLayer.getBounds(), { padding: [30, 30] });
+  poligonosGuardados.push({
+    coords: [...puntosLoteActual],
+    layer: nuevoPolyLayer,
+    haForzada: hectareasForzadas
+  });
 
-  const ha = hectareasForzadas || calcularHectareas(puntosLote);
-  document.getElementById("txtHectareasCalc").innerText =
-    `· ${ha.toFixed(1).replace(".", ",")} ha de referencia`;
+  puntosLoteActual = [];
+  polygonLayer = nuevoPolyLayer;
 
-  document.getElementById("barraHerramientasInicial").style.display = "none";
-  document.getElementById("barraHerramientasDibujado").style.display = "flex";
-  document.getElementById("txtNotaLote").style.display = "block";
-  document.getElementById("mapaInstruccion").innerText =
-    "Las esquinas se ajustan arrastrándolas. También podés borrar el dibujo y volver a empezar.";
+  // Encuadrar todos los lotes dibujados en pantalla
+  const grupoCapas = L.featureGroup(poligonosGuardados.map(p => p.layer));
+  map.fitBounds(grupoCapas.getBounds(), { padding: [35, 35] });
 
-  document.getElementById("coordenadas_lote").value =
-    JSON.stringify(puntosLote);
-
+  actualizarResumenYCoordenadas();
   activarVerticesArrastrables();
   actualizarBadgeMapa();
 }
 
 function crearCuadradoAlrededorDePunto(lat, lng, supHa) {
-  limpiarTodoElMapa();
   const ladoGrados = Math.sqrt(supHa) * 0.0009;
   const dLat = ladoGrados / 2;
   const dLng = ladoGrados / 2;
 
-  puntosLote = [
+  puntosLoteActual = [
     [lat + dLat, lng - dLng],
     [lat + dLat, lng + dLng],
     [lat - dLat, lng + dLng],
@@ -590,21 +622,51 @@ function activarVerticesArrastrables() {
   marcadoresVertices.forEach((m) => map.removeLayer(m));
   marcadoresVertices = [];
 
-  puntosLote.forEach((pt, idx) => {
-    const marker = L.marker(pt, { draggable: true }).addTo(map);
+  poligonosGuardados.forEach((polyObj, polyIdx) => {
+    polyObj.coords.forEach((pt, vertIdx) => {
+      const marker = L.marker(pt, { draggable: true }).addTo(map);
 
-    marker.on("drag", (e) => {
-      puntosLote[idx] = [e.latlng.lat, e.latlng.lng];
-      polygonLayer.setLatLngs(puntosLote);
-      const ha = calcularHectareas(puntosLote);
-      document.getElementById("txtHectareasCalc").innerText =
-        `· ${ha.toFixed(1).replace(".", ",")} ha de referencia`;
-      document.getElementById("coordenadas_lote").value =
-        JSON.stringify(puntosLote);
+      marker.on("drag", (e) => {
+        polyObj.coords[vertIdx] = [e.latlng.lat, e.latlng.lng];
+        polyObj.haForzada = null;
+        polyObj.layer.setLatLngs(polyObj.coords);
+        actualizarResumenYCoordenadas();
+      });
+
+      marcadoresVertices.push(marker);
     });
-
-    marcadoresVertices.push(marker);
   });
+}
+
+function actualizarResumenYCoordenadas() {
+  const totalLotes = poligonosGuardados.length;
+  if (totalLotes === 0) return;
+
+  let haTotales = 0;
+  poligonosGuardados.forEach(p => {
+    haTotales += p.haForzada !== null ? p.haForzada : calcularHectareas(p.coords);
+  });
+
+  const txtCant = document.getElementById("txtCantidadLotes");
+  if (txtCant) {
+    txtCant.innerText = totalLotes === 1 ? "1 lote marcado" : `${totalLotes} lotes marcados`;
+  }
+
+  document.getElementById("txtHectareasCalc").innerText =
+    `· ${haTotales.toFixed(1).replace(".", ",")} ha de referencia`;
+
+  document.getElementById("barraHerramientasInicial").style.display = "none";
+  document.getElementById("barraHerramientasDibujado").style.display = "flex";
+  document.getElementById("txtNotaLote").style.display = "block";
+  document.getElementById("mapaInstruccion").innerText =
+    "Podés arrastrar las esquinas para ajustar, sumar otro lote separado con «+ Agregar otro lote» o borrar todo.";
+
+  // Si hay 1 lote guarda [[lat,lng],...]; si hay 2 o más guarda [[[lat,lng],...], [[lat,lng],...]]
+  const payloadCoords = totalLotes === 1
+    ? poligonosGuardados[0].coords
+    : poligonosGuardados.map(p => p.coords);
+
+  document.getElementById("coordenadas_lote").value = JSON.stringify(payloadCoords);
 }
 
 function calcularHectareas(coords) {
@@ -625,13 +687,16 @@ function limpiarTodoElMapa() {
   const contMapa = document.getElementById("mapaLote");
   if (contMapa) contMapa.classList.remove("mapa-modo-dibujo");
 
-  if (polygonLayer) map.removeLayer(polygonLayer);
+  poligonosGuardados.forEach((p) => map.removeLayer(p.layer));
+  poligonosGuardados = [];
   polygonLayer = null;
+
   if (polylineTemporal) map.removeLayer(polylineTemporal);
   polylineTemporal = null;
+
   marcadoresVertices.forEach((m) => map.removeLayer(m));
   marcadoresVertices = [];
-  puntosLote = [];
+  puntosLoteActual = [];
   modoDibujoActivo = false;
 
   document.getElementById("barraHerramientasInicial").style.display = "flex";
@@ -640,7 +705,7 @@ function limpiarTodoElMapa() {
   document.getElementById("cajaCargarCoords").style.display = "none";
   document.getElementById("coordenadas_lote").value = "";
   document.getElementById("mapaInstruccion").innerText =
-    "Marcar el lote en el mapa es opcional: la declaración se presenta igual. Marcarlo ayuda a que la evaluación ubique el terreno afectado.";
+    "Marcar el lote en el mapa es obligatorio para presentar la declaración jurada. Delimitá el contorno con «Dibujar el lote» o «Cargar coordenadas».";
   actualizarBadgeMapa();
 }
 
@@ -1191,7 +1256,7 @@ function renderizarListaArchivos() {
   }).join("");
 }
 
-window.quitarArchivoDocumentacion = function(index) {
+window.quitarArchivoDocumentacion = function (index) {
   archivosDocumentacionSeleccionados.splice(index, 1);
   renderizarListaArchivos();
 };
@@ -1378,7 +1443,7 @@ document.getElementById("arrozForm").addEventListener("submit", async (e) => {
     console.warn("Error generando archivos PDF en memoria:", errPdf);
   }
 
-// 4.B. Procesar archivos adjuntos de Documentación (si el productor cargó alguno)
+  // 4.B. Procesar archivos adjuntos de Documentación (si el productor cargó alguno)
   let archivosAdjuntosPayload = [];
   if (archivosDocumentacionSeleccionados.length > 0) {
     btn.innerText = `Subiendo documentación (${archivosDocumentacionSeleccionados.length} archivo/s)...`;
