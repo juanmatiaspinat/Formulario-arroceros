@@ -16,7 +16,7 @@ let registrosFiltrados = [];
  */
 async function cargarDeclaraciones() {
   const tbody = document.getElementById("tablaBody");
-  tbody.innerHTML = '<tr><td colspan="12" style="text-align: center; padding: 25px; color: #0b2c5b; font-weight: 600;">🔄 Cargando declaraciones desde la planilla oficial...</td></tr>';
+  tbody.innerHTML = '<tr><td colspan="13" style="text-align: center; padding: 25px; color: #0b2c5b; font-weight: 600;">🔄 Cargando declaraciones desde la planilla oficial...</td></tr>';
 
   try {
     const res = await fetch(SCRIPT_URL);
@@ -27,11 +27,11 @@ async function cargarDeclaraciones() {
       poblarDesplegables(registrosGlobales);
       aplicarFiltros();
     } else {
-      tbody.innerHTML = '<tr><td colspan="12" style="text-align: center; padding: 20px; color: #dc2626;">No se encontraron registros en la hoja de cálculo.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="13" style="text-align: center; padding: 20px; color: #dc2626;">No se encontraron registros en la hoja de cálculo.</td></tr>';
     }
   } catch (err) {
     console.error("Error al cargar declaraciones:", err);
-    tbody.innerHTML = '<tr><td colspan="12" style="text-align: center; padding: 20px; color: #dc2626;">Error al consultar los datos. Verificá que el Apps Script esté implementado como Nueva Versión.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="13" style="text-align: center; padding: 20px; color: #dc2626;">Error al consultar los datos. Verificá que el Apps Script esté implementado como Nueva Versión.</td></tr>';
   }
 }
 
@@ -162,6 +162,128 @@ function abrirEnCopernicus(index) {
   window.open(`https://browser.dataspace.copernicus.eu/?zoom=14&lat=${latCentro}&lng=${lngCentro}`, "_blank", "noopener,noreferrer");
 }
 
+// ==============================================================================
+// VISOR RÁPIDO DE POLÍGONOS EN MODAL (LEAFLET)
+// ==============================================================================
+let mapaModalControl = null;
+let capaModalSatelite = null;
+let capaModalIGN = null;
+let grupoPoligonosModal = null;
+
+function calcularHectareasModal(coords) {
+  if (coords.length < 3) return 0;
+  let area = 0;
+  for (let i = 0; i < coords.length; i++) {
+    const j = (i + 1) % coords.length;
+    area += coords[i][1] * coords[j][0];
+    area -= coords[j][1] * coords[i][0];
+  }
+  area = Math.abs(area) / 2;
+  const m2 = area * 111320 * (111320 * Math.cos((-28.5 * Math.PI) / 180));
+  return m2 / 10000;
+}
+
+function verPoligonosEnMapa(index) {
+  const r = registrosFiltrados[index];
+  if (!r) return;
+
+  const rawCoords = r["Coordenadas del Lote (Mapa)"] || r["Coordenadas del Lote"] || "";
+  const poligonos = parsearPoligonosLote(rawCoords);
+
+  if (poligonos.length === 0) {
+    alert("Esta declaración no tiene coordenadas válidas registradas.");
+    return;
+  }
+
+  const productor = r["Productor / Razón Social"] || "Productor";
+  const comp = r["N° Comprobante"] || "-";
+  const depto = r["Predio Departamento"] || "-";
+  const muni = r["Predio Municipio"] || "-";
+  const supDecl = r["Sup. Total Arroz (ha)"] || r["Sup Total Arroz (ha)"] || "0";
+
+  document.getElementById("modalMapaTitulo").innerText = `${productor} — Comprobante N° ${comp}`;
+  document.getElementById("modalMapaSubtitulo").innerText = `Predio: ${muni}, Depto. ${depto} | Superficie declarada: ${supDecl} ha`;
+
+  const modal = document.getElementById("modalVisorPoligonos");
+  modal.classList.add("abierto");
+
+  // Inicializar mapa Leaflet la primera vez
+  if (!mapaModalControl) {
+    mapaModalControl = L.map("mapaVisorControl").setView([-28.5, -57.8], 7);
+
+    capaModalSatelite = L.tileLayer(
+      "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+      { attribution: "Esri, Maxar, Earthstar Geographics", maxZoom: 18 }
+    ).addTo(mapaModalControl);
+
+    capaModalIGN = L.tileLayer(
+      "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+      { attribution: "OSM / IGN", maxZoom: 18 }
+    );
+
+    grupoPoligonosModal = L.featureGroup().addTo(mapaModalControl);
+  }
+
+  // Limpiar polígonos anteriores y dibujar los actuales
+  grupoPoligonosModal.clearLayers();
+  let haRefTotal = 0;
+
+  poligonos.forEach((poly, idx) => {
+    const haLote = calcularHectareasModal(poly);
+    haRefTotal += haLote;
+
+    const capaPoly = L.polygon(poly, {
+      color: "#fbbf24",
+      weight: 3,
+      fillColor: "#fef08a",
+      fillOpacity: 0.32
+    });
+
+    capaPoly.bindTooltip(
+      `<strong>Lote #${idx + 1}</strong> · ${haLote.toFixed(1).replace(".", ",")} ha de ref.`,
+      { sticky: true }
+    );
+
+    grupoPoligonosModal.addLayer(capaPoly);
+  });
+
+  document.getElementById("modalMapaResumenLotes").innerText =
+    `${poligonos.length === 1 ? "1 polígono marcado" : poligonos.length + " polígonos marcados"} · ${haRefTotal.toFixed(1).replace(".", ",")} ha de referencia`;
+
+  // Recalcular tamaño del contenedor tras abrir el modal y encuadrar los lotes
+  setTimeout(() => {
+    mapaModalControl.invalidateSize();
+    mapaModalControl.fitBounds(grupoPoligonosModal.getBounds(), { padding: [40, 40] });
+  }, 80);
+}
+
+function cambiarCapaModal(tipo) {
+  if (!mapaModalControl) return;
+  const btnSat = document.getElementById("btnModalSatelite");
+  const btnIgn = document.getElementById("btnModalIGN");
+
+  if (tipo === "satelite") {
+    mapaModalControl.removeLayer(capaModalIGN);
+    mapaModalControl.addLayer(capaModalSatelite);
+    btnSat.classList.add("active");
+    btnIgn.classList.remove("active");
+  } else {
+    mapaModalControl.removeLayer(capaModalSatelite);
+    mapaModalControl.addLayer(capaModalIGN);
+    btnIgn.classList.add("active");
+    btnSat.classList.remove("active");
+  }
+}
+
+function cerrarVisorPoligonos() {
+  const modal = document.getElementById("modalVisorPoligonos");
+  if (modal) modal.classList.remove("abierto");
+}
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") cerrarVisorPoligonos();
+});
+
 /**
  * Renderizado de filas en la tabla
  */
@@ -171,7 +293,7 @@ function renderizarTabla(datos) {
   stat.innerText = `${datos.length} declaraciones`;
 
   if (datos.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="12" style="text-align: center; padding: 25px; color: #64748b;">No se encontraron declaraciones con esos criterios de búsqueda.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="13" style="text-align: center; padding: 25px; color: #64748b;">No se encontraron declaraciones con esos criterios de búsqueda.</td></tr>';
     return;
   }
 
@@ -204,6 +326,10 @@ function renderizarTabla(datos) {
         </div>`
       : `<span style="color:#94a3b8; font-size:0.75rem;">Sin mapa</span>`;
 
+    const celdaPoligonos = cantLotes > 0
+      ? `<button type="button" onclick="verPoligonosEnMapa(${index})" class="btn-mini-pdf btn-mini-ver-poly" title="Visualizar ${cantLotes} polígono(s) en mapa satelital">👁️ Ver</button>`
+      : `<span style="color:#94a3b8; font-size:0.75rem;">-</span>`;
+
     const fecha = r["Marca Temporal"] || r["Fecha"] || "-";
     const comp = r["N° Comprobante"] || r["Comprobante"] || "-";
     const productor = r["Productor / Razón Social"] || r["Productor"] || "-";
@@ -229,6 +355,7 @@ function renderizarTabla(datos) {
         <td>${expediente}</td>
         <td>${fuente}</td>
         <td>${celdaMapa}</td>
+        <td>${celdaPoligonos}</td>
         <td>${celdaBotones}</td>
       </tr>
     `;

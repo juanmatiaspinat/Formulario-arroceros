@@ -7,6 +7,10 @@
   <title>Panel de Control - DDJJ Arroceras Corrientes</title>
   <link rel="stylesheet" href="styles.css">
 
+  <!-- Leaflet CSS y JS para visor rápido de polígonos -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
   <!-- SheetJS para exportar a Excel (.xlsx) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
   <!-- jsPDF y AutoTable para exportar reporte en PDF -->
@@ -187,6 +191,101 @@
     .btn-mini-copernicus:hover {
       background: #3730a3;
     }
+
+    .btn-mini-ver-poly {
+      background: #d97706;
+      border: none;
+      cursor: pointer;
+    }
+
+    .btn-mini-ver-poly:hover {
+      background: #b45309;
+    }
+
+    /* Modal Visor de Polígonos Leaflet */
+    .modal-mapa-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.65);
+      backdrop-filter: blur(2px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 9999;
+      padding: 16px;
+    }
+
+    .modal-mapa-overlay.abierto {
+      display: flex;
+    }
+
+    .modal-mapa-card {
+      background: #ffffff;
+      border-radius: 12px;
+      width: 100%;
+      max-width: 920px;
+      box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.25);
+      overflow: hidden;
+      border: 1px solid #cbd5e1;
+    }
+
+    .modal-mapa-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 14px 18px;
+      background: #1e293b;
+      color: #ffffff;
+      gap: 12px;
+    }
+
+    .modal-mapa-cerrar {
+      background: rgba(255, 255, 255, 0.14);
+      border: none;
+      color: #ffffff;
+      width: 32px;
+      height: 32px;
+      border-radius: 6px;
+      font-size: 1.1rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .modal-mapa-cerrar:hover {
+      background: #dc2626;
+    }
+
+    .modal-mapa-toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding: 10px 18px;
+      background: #f8fafc;
+      border-bottom: 1px solid #e2e8f0;
+      font-size: 0.82rem;
+    }
+
+    .btn-capa-modal {
+      padding: 5px 11px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      border: 1px solid #cbd5e1;
+      border-radius: 5px;
+      background: #ffffff;
+      color: #334155;
+      cursor: pointer;
+    }
+
+    .btn-capa-modal.active {
+      background: #0b2c5b;
+      color: #ffffff;
+      border-color: #0b2c5b;
+    }
   </style>
 </head>
 
@@ -280,12 +379,13 @@
             <th>Expediente</th>
             <th>Fuente Agua</th>
             <th>Mapa / Copernicus</th>
+            <th>Polígonos</th>
             <th>Documentos PDF (Drive)</th>
           </tr>
         </thead>
         <tbody id="tablaBody">
           <tr>
-            <td colspan="12" style="text-align: center; padding: 25px; color: #64748b;">
+            <td colspan="13" style="text-align: center; padding: 25px; color: #64748b;">
               Iniciando conexión con Google Sheets...
             </td>
           </tr>
@@ -293,6 +393,31 @@
       </table>
     </div>
 
+  </div>
+
+  <!-- Modal Visor Rápido de Polígonos (Leaflet) -->
+  <div id="modalVisorPoligonos" class="modal-mapa-overlay" onclick="if(event.target === this) cerrarVisorPoligonos()">
+    <div class="modal-mapa-card">
+      <div class="modal-mapa-header">
+        <div>
+          <h3 id="modalMapaTitulo" style="margin: 0; font-size: 1rem; font-weight: 700;">Lotes Declarados</h3>
+          <p id="modalMapaSubtitulo" style="margin: 3px 0 0 0; font-size: 0.78rem; color: #cbd5e1;"></p>
+        </div>
+        <button type="button" class="modal-mapa-cerrar" onclick="cerrarVisorPoligonos()" title="Cerrar visor">✕</button>
+      </div>
+
+      <div class="modal-mapa-toolbar">
+        <div id="modalMapaResumenLotes" style="font-weight: 700; color: #1e293b;"></div>
+        <div style="display: flex; gap: 6px;">
+          <button type="button" id="btnModalSatelite" class="btn-capa-modal active"
+            onclick="cambiarCapaModal('satelite')">🛰️ Satélite</button>
+          <button type="button" id="btnModalIGN" class="btn-capa-modal" onclick="cambiarCapaModal('ign')">🗺️
+            Mapa</button>
+        </div>
+      </div>
+
+      <div id="mapaVisorControl" style="width: 100%; height: 460px; background: #e2e8f0;"></div>
+    </div>
   </div>
 
   <script src="control.js"></script>
