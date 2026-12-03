@@ -2048,6 +2048,24 @@ function inicializarPredioYTenencia() {
     return "";
   }
 
+  function mostrarErrorPartida(input, mensaje) {
+    let msgEl = input.parentElement.querySelector(".error-partida-msg");
+    if (mensaje) {
+      if (!msgEl) {
+        msgEl = document.createElement("small");
+        msgEl.className = "error-partida-msg";
+        msgEl.style.cssText =
+          "display:block; color:#b91c1c; background:#fef2f2; border:1px solid #fecaca; border-radius:5px; padding:5px 8px; margin-top:5px; font-size:0.76rem; font-weight:600; line-height:1.3;";
+        input.parentElement.appendChild(msgEl);
+      }
+      msgEl.innerHTML = mensaje.replace("Formato incorrecto. ", "Formato incorrecto.<br>");
+      input.setCustomValidity(mensaje);
+    } else {
+      if (msgEl) msgEl.remove();
+      input.setCustomValidity("");
+    }
+  }
+
   function aplicarMascaraPartida(input) {
     input.setAttribute("maxlength", "11");
     input.setAttribute("placeholder", "Ej: Q1 242432-1");
@@ -2056,6 +2074,7 @@ function inicializarPredioYTenencia() {
     input.addEventListener("input", (e) => {
       let val = e.target.value;
       const prefijo = obtenerPrefijoActual();
+      mostrarErrorPartida(e.target, "");
 
       if (prefijo) {
         let soloNumeros = val
@@ -2072,6 +2091,11 @@ function inicializarPredioYTenencia() {
           const digitoFinal = soloNumeros.charAt(6);
           if (["1", "2", "3"].includes(digitoFinal)) {
             resultado += "-" + digitoFinal;
+          } else {
+            mostrarErrorPartida(
+              e.target,
+              "Formato incorrecto. El último número debe estar dentro de la clasificación de inmueble (1: Urbano | 2: Suburbano | 3: Rural)."
+            );
           }
         }
 
@@ -2092,9 +2116,63 @@ function inicializarPredioYTenencia() {
           const digVerif = resto.charAt(7);
           if (["1", "2", "3"].includes(digVerif)) {
             resultado += "-" + digVerif;
+          } else {
+            mostrarErrorPartida(
+              e.target,
+              "Formato incorrecto. El último número debe estar dentro de la clasificación de inmueble (1: Urbano | 2: Suburbano | 3: Rural)."
+            );
           }
         }
         e.target.value = resultado;
+      }
+
+      const sec4 = document.getElementById("sec-4");
+      if (sec4 && typeof validarSeccion === "function")
+        validarSeccion(sec4, "badge-sec-4");
+    });
+
+    // Autocompletado con ceros a la izquierda y validación al salir del campo (blur)
+    input.addEventListener("blur", (e) => {
+      const val = e.target.value.trim().toUpperCase();
+      const prefijo = obtenerPrefijoActual();
+
+      // Si solo tiene el prefijo vacío (ej: "E1"), limpiar error y no autocompletar
+      if (!val || (prefijo && val === prefijo)) {
+        mostrarErrorPartida(e.target, "");
+        return;
+      }
+
+      let prefijoFinal = prefijo;
+      let restoTexto = val;
+
+      if (prefijo && val.startsWith(prefijo)) {
+        restoTexto = val.slice(prefijo.length);
+      } else {
+        const matchPref = val.match(/^([A-ZÑ]\d)\s*(.*)$/);
+        if (matchPref) {
+          prefijoFinal = matchPref[1];
+          restoTexto = matchPref[2];
+        }
+      }
+
+      const digitos = restoTexto.replace(/\D/g, "").slice(0, 7);
+
+      // Si tiene entre 1 y 6 dígitos, autocompleta ceros adelante dejando el último tras el guion
+      if (prefijoFinal && digitos.length >= 1 && digitos.length < 7) {
+        const digitoFinal = digitos.slice(-1);
+        const cuerpo = digitos.slice(0, -1).padStart(6, "0");
+        e.target.value = `${prefijoFinal} ${cuerpo}-${digitoFinal}`;
+      }
+
+      // Verificar si el formato final es válido; si el último dígito no es 1, 2 o 3, mostrar cartelito claro
+      const valorFinal = e.target.value.trim();
+      if (!/^[A-ZÑ]\d\s\d{6}-[1-3]$/.test(valorFinal)) {
+        mostrarErrorPartida(
+          e.target,
+          "Formato incorrecto. El último número debe estar dentro de la clasificación de inmueble (1: Urbano | 2: Suburbano | 3: Rural)."
+        );
+      } else {
+        mostrarErrorPartida(e.target, "");
       }
 
       const sec4 = document.getElementById("sec-4");
